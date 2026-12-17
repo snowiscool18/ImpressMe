@@ -213,4 +213,45 @@ export class AeroAudioEngine {
     osc.start(now);
     osc.stop(now + 0.48);
   }
+
+  playLaserShot() {
+    if (!this.enabled || !this._init()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(165, now + 0.085);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.085, now + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.095);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  playHit() {
+    if (!this.enabled || !this._init()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.18);
+    g.gain.setValueAtTime(0.2, now);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.22);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  }
+
+  playChaserKill() {
+    if (!this.enabled || !this._init()) return;
+    this.playCrash();
+    this.playGate(6);
+  }
 }

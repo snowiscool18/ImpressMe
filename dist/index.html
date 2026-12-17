@@ -299,6 +299,7 @@ body {
   flex-direction: column;
   gap: 2px;
   min-width: 64px;
+  white-space: nowrap;
 }
 
 .gauge-val {
@@ -308,6 +309,7 @@ body {
   display: flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
 }
 
 .bar-track {
@@ -772,7 +774,7 @@ kbd {
 
     <div class="center-bar hud-surface">
       <h1 class="brand-wordmark font-serif-title">Aero-8</h1>
-      <span id="app-version-tag" class="version-tag" title="Version 2.2.0">v2.2.0</span>
+      <span id="app-version-tag" class="version-tag" title="Version 2.3.0">v2.3.0</span>
       <div class="mode-pills" role="group" aria-label="Flight Mode">
         <button id="btn-mode-arcade" class="pill-btn active" type="button">Arcade Run</button>
         <button id="btn-mode-free" class="pill-btn" type="button">Free Flight</button>
@@ -826,6 +828,10 @@ kbd {
       <span>Gravity Potential Contours</span>
       <input id="toggle-contours" type="checkbox" checked />
     </label>
+    <label class="toggle-row">
+      <span>Hostile Chaser</span>
+      <input id="toggle-chaser" type="checkbox" checked />
+    </label>
     <div class="vector-legend">
       <span class="legend-dot"><i style="background:#7EC4B5"></i>Lift</span>
       <span class="legend-dot"><i style="background:#E26D60"></i>Drag</span>
@@ -837,10 +843,10 @@ kbd {
   <!-- Title / Launch Overlay -->
   <section id="overlay-title" class="overlay-backdrop" aria-label="Launch Screen">
     <div class="hero-card hud-surface">
-      <span class="hero-eyebrow">Zero-G Aerodynamic 5-Planet Flight</span>
+      <span class="hero-eyebrow">Zero-G Aerodynamic 5-Planet Dogfight</span>
       <h2 class="hero-title font-serif-title">Aero-8</h2>
       <p class="hero-copy">
-        Fly an acrobatic wing through zero ambient gravity filled with universal air. Two anchored planets hold a third in an exact Newtonian Figure-8 while two small companion planets sweep counter-orbiting halos — all five pull your craft, and real lift, induced drag, weathercock stability, stall separation, and slipstream wakes govern every turn.
+        Fly an acrobatic wing through zero ambient gravity filled with universal air while evading a hostile interceptor hunting you across five gravitating planets. Use planets as cover against gravity-curved fire — or bait the chaser into a planet crust for a bonus kill.
       </p>
       <div class="key-grid">
         <div class="key-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span>Pitch Wing</span></div>
@@ -928,6 +934,7 @@ kbd {
         <span id="hull-3" class="hull-pip"></span>
       </div>
     </div>
+    <span id="flag-lock" class="status-flag stall font-mono-num">LOCK</span>
     <span id="flag-stall" class="status-flag stall font-mono-num">STALL</span>
     <span id="flag-graze" class="status-flag graze font-mono-num">GRAZE</span>
     <span id="flag-wake" class="status-flag wake font-mono-num">WAKE</span>
@@ -1511,6 +1518,288 @@ function predictFlightPath(plane, planets, controls, tuning = {}, steps = 36, dt
   return { points: pts, danger };
 }
 
+// ===== src/game/chaser-ai.js =====
+const CHASER_CONFIG = Object.freeze({
+  boltSpeed: 3.15,
+  boltGravityFactor: 0.55,
+  boltMaxLife: 2.1,
+  burstCount: 3,
+  burstGap: 0.17,
+  burstCooldown: 1.55,
+  lockTime: 0.34,
+  minFireRange: 0.34,
+  maxFireRange: 2.45,
+  maxAimAngleRad: (18 * Math.PI) / 180,
+  respawnDelay: 4.5,
+  hitRadius: 0.088,
+  dodgeRadius: 0.21,
+  minThrottlePct: 62,
+  maxThrottlePct: 90,
+});
+
+/**
+ * Create a hostile interceptor aircraft ("Wraith") that obeys the exact same
+ * 5-planet gravity and universal-air aerodynamics as the player's plane.
+ */
+function createChaserPlane(targetPlane = null) {
+  let sx = 2.05;
+  let sy = 1.05;
+  if (targetPlane) {
+    // Spawn on the far side of the arena opposite the player
+    const ang = Math.atan2(targetPlane.y, targetPlane.x) + Math.PI + (Math.random() - 0.5) * 0.5;
+    sx = Math.cos(ang) * 2.45;
+    sy = Math.sin(ang) * 1.65;
+  }
+
+  const initAngle = targetPlane
+    ? Math.atan2(targetPlane.y - sy, targetPlane.x - sx)
+    : Math.atan2(-sy, -sx);
+
+  return {
+    x: sx,
+    y: sy,
+    vx: Math.cos(initAngle) * 1.15,
+    vy: Math.sin(initAngle) * 1.15,
+    angle: initAngle,
+    omega: 0,
+    throttlePct: 80,
+    throttle: 0.80,
+    boost: 0.75,
+    elevatorDeflect: 0,
+    airbrakeDeploy: 0,
+    flightTime: 0,
+    grazeIntensity: 0,
+    inWake: false,
+    invulnTimer: 0,
+    leftTrail: [],
+    rightTrail: [],
+    alive: true,
+    respawnTimer: 0,
+    graceTimer: 2.2,
+    fireCooldown: 1.1,
+    burstRemaining: 0,
+    burstTimer: 0,
+    lockCharge: 0,
+    aimPoint: null,
+    hasLineOfSight: false,
+    telemetry: null,
+  };
+}
+
+/**
+ * Exact line-segment vs planet-disk occlusion test so the chaser cannot shoot
+ * through planets and players can use any of the 5 planets as physical cover.
+ */
+function hasClearLineOfSight(x1, y1, x2, y2, planets) {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const len2 = dx * dx + dy * dy;
+  if (len2 < 1e-6) return true;
+
+  for (let i = 0; i < planets.length; i++) {
+    const p = planets[i];
+    const t = Math.max(0, Math.min(1, ((p.x - x1) * dx + (p.y - y1) * dy) / len2));
+    const cx = x1 + dx * t;
+    const cy = y1 + dy * t;
+    const dist = Math.hypot(cx - p.x, cy - p.y);
+    if (dist < p.radius + 0.025) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Compute real aerodynamic flight controls for the chasing interceptor:
+ *  - Lead-target intercept pursuit accounting for player velocity
+ *  - Smooth planet-crust avoidance (can still be baited into crashing on tight rim grazes!)
+ *  - Distance-modulated throttle so player can out-maneuver with 100% thrust & boost
+ */
+function computeChaserControls(chaser, target, planets) {
+  const dx = target.x - chaser.x;
+  const dy = target.y - chaser.y;
+  const dist = Math.hypot(dx, dy);
+
+  // 1st-order lead intercept solution for bolt travel time
+  const leadT = Math.min(0.75, dist / CHASER_CONFIG.boltSpeed);
+  const leadX = target.x + target.vx * leadT;
+  const leadY = target.y + target.vy * leadT;
+
+  let desiredX = leadX - chaser.x;
+  let desiredY = leadY - chaser.y;
+  const dLen = Math.hypot(desiredX, desiredY) || 1;
+  desiredX /= dLen;
+  desiredY /= dLen;
+
+  // Planet collision avoidance repulsion when closing on any of the 5 planets
+  const spd = Math.hypot(chaser.vx, chaser.vy) || 1;
+  const velUx = chaser.vx / spd;
+  const velUy = chaser.vy / spd;
+  let avoidX = 0;
+  let avoidY = 0;
+
+  for (let i = 0; i < planets.length; i++) {
+    const p = planets[i];
+    const px = p.x - chaser.x;
+    const py = p.y - chaser.y;
+    const pDist = Math.hypot(px, py);
+    const safeDist = p.atmoRadius + 0.22;
+
+    if (pDist < safeDist && pDist > 1e-4) {
+      const closing = (px * velUx + py * velUy) / pDist;
+      if (closing > -0.15) {
+        const urgency = Math.pow(1 - pDist / safeDist, 1.5) * (0.45 + Math.max(0, closing));
+        // Push away + tangentially around the nearer flank
+        const awayX = -px / pDist;
+        const awayY = -py / pDist;
+        const cross = velUx * py - velUy * px;
+        const tangSign = cross >= 0 ? -1 : 1;
+        const tangX = -awayY * tangSign;
+        const tangY = awayX * tangSign;
+        avoidX += (awayX * 1.45 + tangX * 0.95) * urgency * 2.8;
+        avoidY += (awayY * 1.45 + tangY * 0.95) * urgency * 2.8;
+      }
+    }
+  }
+
+  // Blend lead pursuit with planet avoidance
+  const steerVecX = desiredX + avoidX;
+  const steerVecY = desiredY + avoidY;
+  const desiredAngle = Math.atan2(steerVecY, steerVecX);
+  const steerErr = wrapAngle(desiredAngle - chaser.angle);
+
+  // Pure aim error to lead target (ignoring avoidance bias) for weapon lock check
+  const leadAngle = Math.atan2(leadY - chaser.y, leadX - chaser.x);
+  const aimError = wrapAngle(leadAngle - chaser.angle);
+  const clearLOS = hasClearLineOfSight(chaser.x, chaser.y, target.x, target.y, planets);
+
+  // Proportional-derivative aerodynamic steering
+  const steer = Math.max(-1, Math.min(1, steerErr * 2.4 - chaser.omega * 0.14));
+
+  // Throttle modulation: close distance when far, ease back when close
+  const targetPct = dist > 1.85
+    ? CHASER_CONFIG.maxThrottlePct
+    : dist < 0.72
+      ? CHASER_CONFIG.minThrottlePct
+      : 78;
+  const curPct = typeof chaser.throttlePct === 'number' ? chaser.throttlePct : chaser.throttle * 100;
+  const throttleUp = curPct < targetPct - 2;
+  const throttleDown = curPct > targetPct + 2;
+  const boost = dist > 2.3 && Math.abs(steerErr) < 0.35 && chaser.boost > 0.5;
+
+  const inLockEnvelope =
+    clearLOS &&
+    dist >= CHASER_CONFIG.minFireRange &&
+    dist <= CHASER_CONFIG.maxFireRange &&
+    Math.abs(aimError) <= CHASER_CONFIG.maxAimAngleRad;
+
+  return {
+    steer,
+    throttleDelta: 0,
+    throttleUp,
+    throttleDown,
+    airbrake: false,
+    boost,
+    aimError,
+    dist,
+    leadX,
+    leadY,
+    clearLOS,
+    inLockEnvelope,
+  };
+}
+
+/**
+ * Spawn a glowing crimson tracer bolt from the chaser's nose cannon.
+ */
+function spawnChaserBolt(chaser) {
+  const cos = Math.cos(chaser.angle);
+  const sin = Math.sin(chaser.angle);
+  // Subtle natural cannon dispersion (+/- 1.6 deg) so volleys look kinetic & authentic
+  const spread = (Math.random() - 0.5) * 0.056;
+  const a = chaser.angle + spread;
+  const bx = chaser.x + cos * 0.075;
+  const by = chaser.y + sin * 0.075;
+  return {
+    x: bx,
+    y: by,
+    vx: Math.cos(a) * CHASER_CONFIG.boltSpeed + chaser.vx * 0.25,
+    vy: Math.sin(a) * CHASER_CONFIG.boltSpeed + chaser.vy * 0.25,
+    life: CHASER_CONFIG.boltMaxLife,
+    maxLife: CHASER_CONFIG.boltMaxLife,
+    trail: [{ x: bx, y: by }],
+    nearMissAwarded: false,
+    minDistToPlayer: Infinity,
+  };
+}
+
+/**
+ * Advance all enemy tracer bolts under real 5-planet gravity, checking for
+ * planet crust impacts (cover!), player hits, and close-dodge bonuses.
+ */
+function stepChaserBolts(bolts, planets, player, dt, tuning = {}) {
+  const events = [];
+  const gScale = (tuning.gravityScale ?? 1.5) * CHASER_CONFIG.boltGravityFactor;
+
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const b = bolts[i];
+    b.life -= dt;
+    if (b.life <= 0) {
+      bolts.splice(i, 1);
+      continue;
+    }
+
+    // Bolts curve subtly through all 5 planetary gravity wells
+    const g = computePlaneGravity(b.x, b.y, planets, gScale);
+    b.vx += g.gx * dt;
+    b.vy += g.gy * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    b.trail.push({ x: b.x, y: b.y });
+    if (b.trail.length > 9) b.trail.shift();
+
+    // Check outer arena bounds
+    if (Math.hypot(b.x, b.y) > 5.0) {
+      bolts.splice(i, 1);
+      continue;
+    }
+
+    // Check impact against any of the 5 planets (planets act as real cover!)
+    let hitPlanet = null;
+    for (let p = 0; p < planets.length; p++) {
+      const pl = planets[p];
+      if (Math.hypot(b.x - pl.x, b.y - pl.y) < pl.radius + 0.015) {
+        hitPlanet = pl;
+        break;
+      }
+    }
+    if (hitPlanet) {
+      events.push({ kind: 'boltPlanet', x: b.x, y: b.y, color: hitPlanet.atmoColor });
+      bolts.splice(i, 1);
+      continue;
+    }
+
+    // Check impact & close-dodge against player aircraft
+    if (player) {
+      const dist = Math.hypot(b.x - player.x, b.y - player.y);
+      if (dist < CHASER_CONFIG.hitRadius) {
+        events.push({ kind: 'playerShot', x: b.x, y: b.y });
+        bolts.splice(i, 1);
+        continue;
+      }
+      if (dist < b.minDistToPlayer) {
+        b.minDistToPlayer = dist;
+      } else if (!b.nearMissAwarded && b.minDistToPlayer < CHASER_CONFIG.dodgeRadius && dist > b.minDistToPlayer + 0.03) {
+        b.nearMissAwarded = true;
+        events.push({ kind: 'closeDodge', x: player.x, y: player.y });
+      }
+    }
+  }
+
+  return events;
+}
+
 // ===== src/game/game-engine.js =====
 function createInitialPlane() {
   return {
@@ -1571,6 +1860,7 @@ class AeroGameEngine {
       showVectors: false,
       showPredictor: true,
       showContours: true,
+      chaserEnabled: true,
     };
 
     this.bestScore = 0;
@@ -1581,6 +1871,10 @@ class AeroGameEngine {
   reset(nextPhase = 'playing') {
     this.planets = createPlanetSystem();
     this.plane = createInitialPlane();
+    this.chaser = createChaserPlane(this.plane);
+    this.projectiles = [];
+    this.chaserKills = 0;
+    this.dodgeToastCooldown = 0;
     this.phase = nextPhase;
 
     this.score = 0;
@@ -1741,8 +2035,20 @@ class AeroGameEngine {
         : controls;
 
     let latestTel = this.telemetry;
+    this.dodgeToastCooldown = Math.max(0, this.dodgeToastCooldown - dt);
 
     if (this.phase !== 'paused' && this.phase !== 'gameover') {
+      const chaserActive = this.tuning.chaserEnabled && this.chaser && this.chaser.alive;
+      const chaserCtrl = chaserActive
+        ? computeChaserControls(this.chaser, this.plane, this.planets)
+        : null;
+
+      if (chaserActive && chaserCtrl) {
+        this.chaser.aimPoint = { x: chaserCtrl.leadX, y: chaserCtrl.leadY };
+        this.chaser.hasLineOfSight = chaserCtrl.clearLOS;
+      }
+
+      const boltEvents = [];
       for (let s = 0; s < subSteps; s++) {
         stepOrbitingPlanet(this.planets, subDt);
 
@@ -1752,6 +2058,21 @@ class AeroGameEngine {
               ? effectiveControls
               : { ...effectiveControls, throttleDelta: 0 };
           latestTel = stepPlane(this.plane, this.planets, stepCtrl, subDt, this.tuning);
+
+          if (chaserActive && chaserCtrl) {
+            this.chaser.telemetry = stepPlane(this.chaser, this.planets, chaserCtrl, subDt, this.tuning);
+          }
+        }
+
+        if (this.tuning.chaserEnabled && this.projectiles.length > 0) {
+          const evs = stepChaserBolts(
+            this.projectiles,
+            this.planets,
+            this.phase === 'playing' ? this.plane : null,
+            subDt,
+            this.tuning
+          );
+          for (let k = 0; k < evs.length; k++) boltEvents.push(evs[k]);
         }
       }
 
@@ -1772,6 +2093,7 @@ class AeroGameEngine {
       this._updateGatePositions(dt);
       this._updateAirMotes(dt);
       this._updatePlaneTrailsAndParticles(dt, latestTel);
+      this._updateChaserLifecycle(dt, chaserCtrl, boltEvents, events);
 
       if (this.phase === 'playing') {
         this._handleGameplayRules(dt, latestTel, events);
@@ -1905,6 +2227,220 @@ class AeroGameEngine {
         life: 0.9,
         decay: 2.1,
       });
+    }
+  }
+
+  _updateChaserLifecycle(dt, chaserCtrl, boltEvents, events) {
+    if (!this.tuning.chaserEnabled) {
+      this.projectiles.length = 0;
+      if (this.chaser) {
+        this.chaser.lockCharge = 0;
+        this.chaser.burstRemaining = 0;
+      }
+      return;
+    }
+
+    const ch = this.chaser;
+    const pl = this.plane;
+
+    // 1. Handle projectile collision & near-miss events
+    for (let i = 0; i < boltEvents.length; i++) {
+      const bev = boltEvents[i];
+      if (bev.kind === 'boltPlanet') {
+        for (let k = 0; k < 6; k++) {
+          if (this.particles.length > 280) break;
+          const a = Math.random() * Math.PI * 2;
+          const sp = 0.25 + Math.random() * 0.65;
+          this.particles.push({
+            x: bev.x,
+            y: bev.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            size: 1.5,
+            color: k % 2 === 0 ? '#FF8B7A' : bev.color,
+            life: 0.75,
+            decay: 3.2,
+          });
+        }
+      } else if (bev.kind === 'closeDodge' && this.phase === 'playing' && pl.invulnTimer <= 0) {
+        const pts = 40 * this.combo;
+        this.score += pts;
+        pl.boost = Math.min(1, pl.boost + 0.08);
+        if (this.dodgeToastCooldown <= 0) {
+          this.addFloatingText(pl.x, pl.y + 0.14, `DODGE +${pts}`, '#7EC4B5');
+          this.dodgeToastCooldown = 0.9;
+        }
+      } else if (bev.kind === 'playerShot' && this.phase === 'playing' && pl.invulnTimer <= 0) {
+        this.screenShake = 0.85;
+        this._spawnCrashSparks(pl.x, pl.y, '#E26D60');
+        events.push({ kind: 'hit' });
+        pl.invulnTimer = 1.25;
+        this.combo = 1;
+
+        if (this.mode === 'arcade') {
+          pl.hull -= 1;
+          if (pl.hull <= 0) {
+            this.phase = 'gameover';
+            this.bestScore = Math.max(this.bestScore, Math.round(this.score));
+            events.push({ kind: 'gameover', reason: 'SHOT DOWN BY INTERCEPTOR' });
+            return;
+          }
+          this.addFloatingText(pl.x, pl.y + 0.14, 'HIT! -1 HULL', '#E26D60');
+        } else {
+          this.addFloatingText(pl.x, pl.y + 0.14, 'HIT!', '#E26D60');
+        }
+      }
+    }
+
+    if (!ch) return;
+
+    // 2. Respawn countdown if chaser was destroyed
+    if (!ch.alive) {
+      ch.respawnTimer -= dt;
+      if (ch.respawnTimer <= 0) {
+        this.chaser = createChaserPlane(pl);
+        this.chaser.graceTimer = 1.4;
+        if (this.phase === 'playing') {
+          this.addFloatingText(this.chaser.x, this.chaser.y + 0.16, 'CHASER INBOUND', '#E26D60');
+        }
+      }
+      return;
+    }
+
+    // 3. Wingtip trails & ember exhaust for the chasing interceptor
+    const cos = Math.cos(ch.angle);
+    const sin = Math.sin(ch.angle);
+    const span = 0.052;
+    const tailOffset = -0.036;
+    const lx = ch.x + cos * tailOffset - sin * span;
+    const ly = ch.y + sin * tailOffset + cos * span;
+    const rx = ch.x + cos * tailOffset + sin * span;
+    const ry = ch.y + sin * tailOffset - cos * span;
+
+    const tel = ch.telemetry;
+    const aCond = tel && Math.abs(tel.alphaDeg) > 10 ? 0.58 : 0.16;
+    ch.leftTrail.push({ x: lx, y: ly, a: aCond });
+    ch.rightTrail.push({ x: rx, y: ry, a: aCond });
+    if (ch.leftTrail.length > 36) ch.leftTrail.shift();
+    if (ch.rightTrail.length > 36) ch.rightTrail.shift();
+
+    if (Math.random() < 0.65 && this.particles.length < 260) {
+      const spread = (Math.random() - 0.5) * 0.2;
+      this.particles.push({
+        x: ch.x - cos * 0.055,
+        y: ch.y - sin * 0.055,
+        vx: ch.vx - (cos + spread * -sin) * 0.75,
+        vy: ch.vy - (sin + spread * cos) * 0.75,
+        size: 1.5,
+        color: '#E86A5B',
+        life: 0.8,
+        decay: 3.4,
+      });
+    }
+
+    // 4. Weapon lock-on telegraph & burst firing during active gameplay
+    if (this.phase === 'playing' && chaserCtrl) {
+      ch.graceTimer = Math.max(0, ch.graceTimer - dt);
+      ch.fireCooldown = Math.max(0, ch.fireCooldown - dt);
+
+      if (ch.burstRemaining > 0) {
+        ch.burstTimer -= dt;
+        if (ch.burstTimer <= 0) {
+          if (chaserCtrl.clearLOS && Math.abs(chaserCtrl.aimError) < 0.62) {
+            const bolt = spawnChaserBolt(ch);
+            this.projectiles.push(bolt);
+            events.push({ kind: 'chaserShot' });
+            // Muzzle flash particle
+            if (this.particles.length < 280) {
+              this.particles.push({
+                x: bolt.x,
+                y: bolt.y,
+                vx: ch.vx + cos * 0.6,
+                vy: ch.vy + sin * 0.6,
+                size: 3.1,
+                color: '#FFE5B8',
+                life: 0.45,
+                decay: 5.5,
+              });
+            }
+          }
+          ch.burstRemaining -= 1;
+          ch.burstTimer = CHASER_CONFIG.burstGap;
+          if (ch.burstRemaining <= 0) {
+            ch.fireCooldown = CHASER_CONFIG.burstCooldown;
+            ch.lockCharge = 0;
+          }
+        }
+      } else if (ch.graceTimer <= 0 && ch.fireCooldown <= 0 && chaserCtrl.inLockEnvelope) {
+        ch.lockCharge = Math.min(1, ch.lockCharge + dt / CHASER_CONFIG.lockTime);
+        if (ch.lockCharge >= 1) {
+          ch.burstRemaining = CHASER_CONFIG.burstCount;
+          ch.burstTimer = 0;
+        }
+      } else {
+        ch.lockCharge = Math.max(0, ch.lockCharge - dt * 2.4);
+      }
+    } else {
+      ch.lockCharge = 0;
+      ch.burstRemaining = 0;
+    }
+
+    // 5. Check if chaser crashed into one of the 5 planets (baiting reward!)
+    for (let i = 0; i < this.planets.length; i++) {
+      const p = this.planets[i];
+      const dist = Math.hypot(ch.x - p.x, ch.y - p.y);
+      if (dist < p.radius + 0.034) {
+        ch.alive = false;
+        ch.respawnTimer = CHASER_CONFIG.respawnDelay;
+        ch.lockCharge = 0;
+        ch.burstRemaining = 0;
+        this.ripples.push({ x: ch.x, y: ch.y, radius: 0.07, amplitude: 1.2 });
+        this._spawnCrashSparks(ch.x, ch.y, '#E26D60');
+        if (this.phase === 'playing') {
+          this.chaserKills += 1;
+          const bonus = 500 * this.combo;
+          this.score += bonus;
+          if (this.mode === 'arcade') {
+            this.timeLeft = Math.min(90, this.timeLeft + 5.0);
+          }
+          pl.boost = Math.min(1, pl.boost + 0.45);
+          this.addFloatingText(ch.x, ch.y + 0.15, `CHASER WRECKED! +${bonus}`, '#F4C97E');
+          events.push({ kind: 'chaserKill', bonus });
+        }
+        return;
+      }
+    }
+
+    // 6. Mid-air collision between player and chaser
+    if (this.phase === 'playing' && pl.invulnTimer <= 0) {
+      const dx = pl.x - ch.x;
+      const dy = pl.y - ch.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 0.095) {
+        const nx = dx / (dist || 1);
+        const ny = dy / (dist || 1);
+        pl.vx += nx * 0.75;
+        pl.vy += ny * 0.75;
+        ch.vx -= nx * 0.85;
+        ch.vy -= ny * 0.85;
+        pl.invulnTimer = 1.25;
+        this.screenShake = 0.85;
+        this._spawnCrashSparks((pl.x + ch.x) * 0.5, (pl.y + ch.y) * 0.5, '#E26D60');
+        events.push({ kind: 'hit' });
+        if (this.mode === 'arcade') {
+          pl.hull -= 1;
+          this.combo = 1;
+          if (pl.hull <= 0) {
+            this.phase = 'gameover';
+            this.bestScore = Math.max(this.bestScore, Math.round(this.score));
+            events.push({ kind: 'gameover', reason: 'MID-AIR COLLISION' });
+            return;
+          }
+          this.addFloatingText(pl.x, pl.y + 0.14, 'COLLISION! -1 HULL', '#E26D60');
+        } else {
+          this.addFloatingText(pl.x, pl.y + 0.14, 'MID-AIR HIT!', '#E26D60');
+        }
+      }
     }
   }
 
@@ -2602,9 +3138,20 @@ class AeroGameRenderer {
       this._drawPrediction(ctx, game.prediction, camera, isLight);
     }
 
-    // 7. Wingtip condensation trails & particles
+    // 7. Wingtip condensation trails, chaser trails & particles
     this._drawWingTrails(ctx, game.plane, camera, isLight);
+    if (game.tuning.chaserEnabled && game.chaser && game.chaser.alive) {
+      this._drawChaserTrails(ctx, game.chaser, camera, isLight);
+    }
     this._drawParticles(ctx, game.particles, camera, isLight);
+
+    // 7b. Hostile chaser aiming telegraph, interceptor aircraft & gravity-curved tracer bolts
+    if (game.tuning.chaserEnabled && game.projectiles && game.projectiles.length > 0) {
+      this._drawProjectiles(ctx, game.projectiles, camera, isLight);
+    }
+    if (game.tuning.chaserEnabled && game.chaser && game.chaser.alive) {
+      this._drawChaserPlane(ctx, game.chaser, camera, scale, isLight, game.totalTime);
+    }
 
     // 8. Zero-G Aerobatic Plane
     this._drawPlane(ctx, game.plane, game.telemetry, camera, scale, isLight, game.totalTime);
@@ -2617,9 +3164,12 @@ class AeroGameRenderer {
     // 10. Floating score & status popups
     this._drawFloatingTexts(ctx, game.floatingTexts, camera, isLight);
 
-    // 11. Subtle off-screen gate compass chevron if active gate is near/outside viewport
+    // 11. Subtle off-screen gate & chaser threat chevrons
     if (game.activeGate && game.phase === 'playing') {
       this._drawGateCompass(ctx, game.activeGate, camera, isLight);
+    }
+    if (game.tuning.chaserEnabled && game.chaser && game.chaser.alive && game.phase === 'playing') {
+      this._drawChaserCompass(ctx, game.chaser, camera, isLight);
     }
   }
 
@@ -3188,6 +3738,175 @@ class AeroGameRenderer {
     ctx.fill();
     ctx.restore();
   }
+
+  _drawChaserTrails(ctx, chaser, camera, isLight) {
+    const drawSide = (pts) => {
+      if (!pts || pts.length < 2) return;
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        const f = i / pts.length;
+        const sa = this.worldToScreen(a.x, a.y, camera);
+        const sb = this.worldToScreen(b.x, b.y, camera);
+        const alpha = f * f * (b.a || 0.25) * (isLight ? 0.65 : 0.72);
+        ctx.strokeStyle = `rgba(226, 109, 96, ${alpha})`;
+        ctx.lineWidth = 0.8 + f * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(sa.x, sa.y);
+        ctx.lineTo(sb.x, sb.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+    drawSide(chaser.leftTrail);
+    drawSide(chaser.rightTrail);
+  }
+
+  _drawProjectiles(ctx, bolts, camera, isLight) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < bolts.length; i++) {
+      const b = bolts[i];
+      const sp = this.worldToScreen(b.x, b.y, camera);
+
+      // Curved plasma streak trail
+      if (b.trail && b.trail.length > 1) {
+        for (let k = 1; k < b.trail.length; k++) {
+          const t0 = this.worldToScreen(b.trail[k - 1].x, b.trail[k - 1].y, camera);
+          const t1 = this.worldToScreen(b.trail[k].x, b.trail[k].y, camera);
+          const f = k / b.trail.length;
+          ctx.strokeStyle = isLight
+            ? `rgba(198, 56, 42, ${f * 0.82})`
+            : `rgba(244, 118, 92, ${f * 0.9})`;
+          ctx.lineWidth = 1.2 + f * 2.4;
+          ctx.beginPath();
+          ctx.moveTo(t0.x, t0.y);
+          ctx.lineTo(t1.x, t1.y);
+          ctx.stroke();
+        }
+      }
+
+      // Soft outer glow halo
+      ctx.fillStyle = isLight ? 'rgba(216, 68, 52, 0.32)' : 'rgba(248, 128, 96, 0.38)';
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hot ivory bolt core
+      ctx.fillStyle = '#FFF7E8';
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawChaserPlane(ctx, chaser, camera, scale, isLight, time) {
+    const sp = this.worldToScreen(chaser.x, chaser.y, camera);
+    const sz = Math.max(12.5, Math.min(19.5, 0.068 * scale));
+
+    // 1. Tactical aiming sight telegraph before firing a burst
+    if ((chaser.lockCharge > 0.12 || chaser.burstRemaining > 0) && chaser.aimPoint) {
+      const tp = this.worldToScreen(chaser.aimPoint.x, chaser.aimPoint.y, camera);
+      const strength = chaser.burstRemaining > 0 ? 1 : chaser.lockCharge;
+      const pulse = 0.65 + 0.35 * Math.sin(time * 28);
+      ctx.save();
+      ctx.strokeStyle = `rgba(226, 109, 96, ${(0.22 + strength * 0.45) * pulse})`;
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.1 + strength * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(sp.x, sp.y);
+      ctx.lineTo(tp.x, tp.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Small lock reticle at lead aim point
+      const rRet = 5 + (1 - strength) * 7;
+      ctx.strokeStyle = `rgba(240, 120, 102, ${0.45 + strength * 0.45})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(tp.x, tp.y, rRet, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    ctx.rotate(-chaser.angle);
+
+    // 2. Crimson-amber twin-nozzle exhaust cone
+    const flameLen = sz * (0.45 + chaser.throttle * 0.6) * (0.9 + Math.sin(time * 52) * 0.14);
+    const fg = ctx.createLinearGradient(-sz * 0.58, 0, -sz * 0.58 - flameLen, 0);
+    fg.addColorStop(0, '#FFF1D6');
+    fg.addColorStop(0.4, 'rgba(232, 104, 88, 0.92)');
+    fg.addColorStop(1, 'rgba(226, 84, 72, 0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.moveTo(-sz * 0.58, -sz * 0.16);
+    ctx.lineTo(-sz * 0.58 - flameLen, 0);
+    ctx.lineTo(-sz * 0.58, sz * 0.16);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Aggressive forward-swept / twin-boom predator wing silhouette
+    const hullFill = isLight ? '#3B1A19' : '#25191A';
+    const wingTrim = '#E26D60';
+
+    ctx.fillStyle = hullFill;
+    ctx.strokeStyle = wingTrim;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sz * 0.98, 0);
+    ctx.lineTo(sz * 0.18, -sz * 0.24);
+    ctx.lineTo(sz * 0.12, -sz * 0.96);
+    ctx.lineTo(-sz * 0.24, -sz * 0.92);
+    ctx.lineTo(-sz * 0.48, -sz * 0.32);
+    ctx.lineTo(-sz * 0.86, -sz * 0.42);
+    ctx.lineTo(-sz * 0.66, 0);
+    ctx.lineTo(-sz * 0.86, sz * 0.42);
+    ctx.lineTo(-sz * 0.48, sz * 0.32);
+    ctx.lineTo(-sz * 0.24, sz * 0.92);
+    ctx.lineTo(sz * 0.12, sz * 0.96);
+    ctx.lineTo(sz * 0.18, sz * 0.24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing crimson canopy visor
+    ctx.fillStyle = '#F58B78';
+    ctx.beginPath();
+    ctx.ellipse(sz * 0.28, 0, sz * 0.24, sz * 0.085, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  _drawChaserCompass(ctx, chaser, camera, isLight) {
+    const sp = this.worldToScreen(chaser.x, chaser.y, camera);
+    const pad = 42;
+    if (sp.x >= pad && sp.x <= this.width - pad && sp.y >= pad && sp.y <= this.height - pad) return;
+
+    const cx = this.width * 0.5;
+    const cy = this.height * 0.5;
+    const ang = Math.atan2(sp.y - cy, sp.x - cx);
+    const ix = Math.max(pad, Math.min(this.width - pad, cx + Math.cos(ang) * (this.width * 0.45)));
+    const iy = Math.max(pad + 20, Math.min(this.height - pad - 40, cy + Math.sin(ang) * (this.height * 0.43)));
+
+    ctx.save();
+    ctx.translate(ix, iy);
+    ctx.rotate(ang);
+    ctx.fillStyle = isLight ? '#B53A2E' : '#E26D60';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-5, -5.5);
+    ctx.lineTo(-2.5, 0);
+    ctx.lineTo(-5, 5.5);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
 }
 
 // ===== src/game/aero-audio.js =====
@@ -3405,6 +4124,47 @@ class AeroAudioEngine {
     osc.start(now);
     osc.stop(now + 0.48);
   }
+
+  playLaserShot() {
+    if (!this.enabled || !this._init()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(520, now);
+    osc.frequency.exponentialRampToValueAtTime(165, now + 0.085);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.085, now + 0.006);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.095);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.11);
+  }
+
+  playHit() {
+    if (!this.enabled || !this._init()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(160, now);
+    osc.frequency.exponentialRampToValueAtTime(48, now + 0.18);
+    g.gain.setValueAtTime(0.2, now);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.22);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.24);
+  }
+
+  playChaserKill() {
+    if (!this.enabled || !this._init()) return;
+    this.playCrash();
+    this.playGate(6);
+  }
 }
 
 // ===== src/game/game-main.js =====
@@ -3471,6 +4231,7 @@ class Aero8App {
       barThrust: $('bar-thrust'),
       barBoost: $('bar-boost'),
       hullPips: [$('hull-1'), $('hull-2'), $('hull-3')],
+      flagLock: $('flag-lock'),
       flagStall: $('flag-stall'),
       flagWake: $('flag-wake'),
       flagGraze: $('flag-graze'),
@@ -3492,6 +4253,7 @@ class Aero8App {
       toggleVectors: $('toggle-vectors'),
       togglePredictor: $('toggle-predictor'),
       toggleContours: $('toggle-contours'),
+      toggleChaser: $('toggle-chaser'),
       touchBar: $('touch-controls'),
       touchLeft: $('touch-left'),
       touchRight: $('touch-right'),
@@ -3571,6 +4333,12 @@ class Aero8App {
       this.game.tuning.showContours = e.target.checked;
       this._syncUI();
     });
+    if (d.toggleChaser) {
+      d.toggleChaser.addEventListener('change', (e) => {
+        this.game.tuning.chaserEnabled = e.target.checked;
+        this._syncUI();
+      });
+    }
   }
 
   _bindInputs() {
@@ -3753,6 +4521,7 @@ class Aero8App {
     d.toggleVectors.checked = g.tuning.showVectors;
     d.togglePredictor.checked = g.tuning.showPredictor;
     d.toggleContours.checked = g.tuning.showContours;
+    if (d.toggleChaser) d.toggleChaser.checked = g.tuning.chaserEnabled;
   }
 
   _updateHud() {
@@ -3778,9 +4547,17 @@ class Aero8App {
       d.valGrav.textContent = `${tel.gravity.mag.toFixed(2)} g`;
       d.valRho.textContent = `${tel.rho.toFixed(2)} ρ`;
 
+      const chLocked = Boolean(
+        g.tuning.chaserEnabled &&
+        g.chaser &&
+        g.chaser.alive &&
+        g.phase === 'playing' &&
+        (g.chaser.lockCharge > 0.25 || g.chaser.burstRemaining > 0)
+      );
+      if (d.flagLock) d.flagLock.classList.toggle('visible', chLocked);
       d.flagStall.classList.toggle('visible', tel.stalled);
-      d.flagWake.classList.toggle('visible', pl.inWake && !tel.stalled);
-      d.flagGraze.classList.toggle('visible', pl.grazeIntensity > 0.12 && !tel.stalled);
+      d.flagWake.classList.toggle('visible', pl.inWake && !tel.stalled && !chLocked);
+      d.flagGraze.classList.toggle('visible', pl.grazeIntensity > 0.12 && !tel.stalled && !chLocked);
     }
 
     const thrustPct = Math.round(pl.throttle * 100);
@@ -3822,6 +4599,12 @@ class Aero8App {
         this.audio.playGraze();
       } else if (ev.kind === 'crash') {
         this.audio.playCrash();
+      } else if (ev.kind === 'chaserShot') {
+        this.audio.playLaserShot();
+      } else if (ev.kind === 'hit') {
+        this.audio.playHit();
+      } else if (ev.kind === 'chaserKill') {
+        this.audio.playChaserKill();
       } else if (ev.kind === 'gameover') {
         this.dom.goReason.textContent = ev.reason;
         this.dom.goScore.textContent = String(Math.round(this.game.score));

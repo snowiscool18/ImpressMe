@@ -278,3 +278,62 @@ test('Gravity defaults to 1.5x and 0-100 thrust increments on tap/hold and stays
   }
   assert.equal(Math.round(game.plane.throttle * 100), 0);
 });
+
+test('Hostile chaser pursues player, locks on, fires gravity-curved bolts, respects planet cover, and can be wrecked on planets', async () => {
+  const { hasClearLineOfSight, spawnChaserBolt, stepChaserBolts } = await import('../src/game/chaser-ai.js');
+  const game = new AeroGameEngine();
+  game.reset('playing');
+  assert.ok(game.chaser && game.chaser.alive, 'Chaser should spawn alive');
+
+  // 1. Planet occlusion test: Solis at (-1.05, 0) blocks LOS between (-1.8, 0) and (-0.2, 0)
+  assert.equal(hasClearLineOfSight(-1.8, 0, -0.2, 0, game.planets), false, 'Solis must block line of sight');
+  assert.equal(hasClearLineOfSight(-1.8, 1.2, -0.2, 1.2, game.planets), true, 'Open space must have clear LOS');
+
+  // 2. Position chaser directly behind player in open space with grace/cooldown cleared -> must lock & fire!
+  game.plane.x = 0.2;
+  game.plane.y = 1.35;
+  game.plane.vx = 1.2;
+  game.plane.vy = 0;
+  game.plane.angle = 0;
+  game.plane.invulnTimer = 0;
+
+  game.chaser.x = -0.7;
+  game.chaser.y = 1.35;
+  game.chaser.vx = 1.2;
+  game.chaser.vy = 0;
+  game.chaser.angle = 0;
+  game.chaser.graceTimer = 0;
+  game.chaser.fireCooldown = 0;
+
+  let fired = false;
+  for (let i = 0; i < 45; i++) {
+    const evs = game.update(0.02, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false });
+    if (evs.some((e) => e.kind === 'chaserShot')) fired = true;
+  }
+  assert.ok(fired, 'Chaser must lock on and fire bolts when aligned behind player');
+
+  // 3. Tracer bolts curve under 5-planet gravity and explode when hitting a planet crust
+  const planets = createPlanetSystem();
+  const bolt = spawnChaserBolt({ x: -1.8, y: 0, vx: 0, vy: 0, angle: 0 });
+  bolt.vy = 0; // fired straight toward Solis at (-1.05, 0)
+  const bolts = [bolt];
+  let planetHit = false;
+  for (let i = 0; i < 60; i++) {
+    const evs = stepChaserBolts(bolts, planets, null, 0.01, { gravityScale: 1.5 });
+    if (evs.some((e) => e.kind === 'boltPlanet')) {
+      planetHit = true;
+      break;
+    }
+  }
+  assert.ok(planetHit, 'Tracer bolt fired into a planet must be blocked by the planet crust');
+
+  // 4. Luring chaser into a planet wrecks it and awards bonus score
+  game.chaser.alive = true;
+  game.chaser.x = game.planets[0].x;
+  game.chaser.y = game.planets[0].y;
+  const prevScore = game.score;
+  const killEvs = game.update(0.016, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false });
+  assert.ok(killEvs.some((e) => e.kind === 'chaserKill'), 'Expected chaserKill event on planet impact');
+  assert.equal(game.chaser.alive, false);
+  assert.ok(game.score >= prevScore + 500, 'Expected bonus score for wrecking the chaser');
+});

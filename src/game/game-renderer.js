@@ -81,9 +81,20 @@ export class AeroGameRenderer {
       this._drawPrediction(ctx, game.prediction, camera, isLight);
     }
 
-    // 7. Wingtip condensation trails & particles
+    // 7. Wingtip condensation trails, chaser trails & particles
     this._drawWingTrails(ctx, game.plane, camera, isLight);
+    if (game.tuning.chaserEnabled && game.chaser && game.chaser.alive) {
+      this._drawChaserTrails(ctx, game.chaser, camera, isLight);
+    }
     this._drawParticles(ctx, game.particles, camera, isLight);
+
+    // 7b. Hostile chaser aiming telegraph, interceptor aircraft & gravity-curved tracer bolts
+    if (game.tuning.chaserEnabled && game.projectiles && game.projectiles.length > 0) {
+      this._drawProjectiles(ctx, game.projectiles, camera, isLight);
+    }
+    if (game.tuning.chaserEnabled && game.chaser && game.chaser.alive) {
+      this._drawChaserPlane(ctx, game.chaser, camera, scale, isLight, game.totalTime);
+    }
 
     // 8. Zero-G Aerobatic Plane
     this._drawPlane(ctx, game.plane, game.telemetry, camera, scale, isLight, game.totalTime);
@@ -96,9 +107,12 @@ export class AeroGameRenderer {
     // 10. Floating score & status popups
     this._drawFloatingTexts(ctx, game.floatingTexts, camera, isLight);
 
-    // 11. Subtle off-screen gate compass chevron if active gate is near/outside viewport
+    // 11. Subtle off-screen gate & chaser threat chevrons
     if (game.activeGate && game.phase === 'playing') {
       this._drawGateCompass(ctx, game.activeGate, camera, isLight);
+    }
+    if (game.tuning.chaserEnabled && game.chaser && game.chaser.alive && game.phase === 'playing') {
+      this._drawChaserCompass(ctx, game.chaser, camera, isLight);
     }
   }
 
@@ -663,6 +677,175 @@ export class AeroGameRenderer {
     ctx.lineTo(-6, -6);
     ctx.lineTo(-3, 0);
     ctx.lineTo(-6, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+
+  _drawChaserTrails(ctx, chaser, camera, isLight) {
+    const drawSide = (pts) => {
+      if (!pts || pts.length < 2) return;
+      ctx.save();
+      ctx.lineCap = 'round';
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        const f = i / pts.length;
+        const sa = this.worldToScreen(a.x, a.y, camera);
+        const sb = this.worldToScreen(b.x, b.y, camera);
+        const alpha = f * f * (b.a || 0.25) * (isLight ? 0.65 : 0.72);
+        ctx.strokeStyle = `rgba(226, 109, 96, ${alpha})`;
+        ctx.lineWidth = 0.8 + f * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(sa.x, sa.y);
+        ctx.lineTo(sb.x, sb.y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    };
+    drawSide(chaser.leftTrail);
+    drawSide(chaser.rightTrail);
+  }
+
+  _drawProjectiles(ctx, bolts, camera, isLight) {
+    ctx.save();
+    ctx.lineCap = 'round';
+    for (let i = 0; i < bolts.length; i++) {
+      const b = bolts[i];
+      const sp = this.worldToScreen(b.x, b.y, camera);
+
+      // Curved plasma streak trail
+      if (b.trail && b.trail.length > 1) {
+        for (let k = 1; k < b.trail.length; k++) {
+          const t0 = this.worldToScreen(b.trail[k - 1].x, b.trail[k - 1].y, camera);
+          const t1 = this.worldToScreen(b.trail[k].x, b.trail[k].y, camera);
+          const f = k / b.trail.length;
+          ctx.strokeStyle = isLight
+            ? `rgba(198, 56, 42, ${f * 0.82})`
+            : `rgba(244, 118, 92, ${f * 0.9})`;
+          ctx.lineWidth = 1.2 + f * 2.4;
+          ctx.beginPath();
+          ctx.moveTo(t0.x, t0.y);
+          ctx.lineTo(t1.x, t1.y);
+          ctx.stroke();
+        }
+      }
+
+      // Soft outer glow halo
+      ctx.fillStyle = isLight ? 'rgba(216, 68, 52, 0.32)' : 'rgba(248, 128, 96, 0.38)';
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 6.2, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Hot ivory bolt core
+      ctx.fillStyle = '#FFF7E8';
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawChaserPlane(ctx, chaser, camera, scale, isLight, time) {
+    const sp = this.worldToScreen(chaser.x, chaser.y, camera);
+    const sz = Math.max(12.5, Math.min(19.5, 0.068 * scale));
+
+    // 1. Tactical aiming sight telegraph before firing a burst
+    if ((chaser.lockCharge > 0.12 || chaser.burstRemaining > 0) && chaser.aimPoint) {
+      const tp = this.worldToScreen(chaser.aimPoint.x, chaser.aimPoint.y, camera);
+      const strength = chaser.burstRemaining > 0 ? 1 : chaser.lockCharge;
+      const pulse = 0.65 + 0.35 * Math.sin(time * 28);
+      ctx.save();
+      ctx.strokeStyle = `rgba(226, 109, 96, ${(0.22 + strength * 0.45) * pulse})`;
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.1 + strength * 0.9;
+      ctx.beginPath();
+      ctx.moveTo(sp.x, sp.y);
+      ctx.lineTo(tp.x, tp.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Small lock reticle at lead aim point
+      const rRet = 5 + (1 - strength) * 7;
+      ctx.strokeStyle = `rgba(240, 120, 102, ${0.45 + strength * 0.45})`;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(tp.x, tp.y, rRet, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    ctx.rotate(-chaser.angle);
+
+    // 2. Crimson-amber twin-nozzle exhaust cone
+    const flameLen = sz * (0.45 + chaser.throttle * 0.6) * (0.9 + Math.sin(time * 52) * 0.14);
+    const fg = ctx.createLinearGradient(-sz * 0.58, 0, -sz * 0.58 - flameLen, 0);
+    fg.addColorStop(0, '#FFF1D6');
+    fg.addColorStop(0.4, 'rgba(232, 104, 88, 0.92)');
+    fg.addColorStop(1, 'rgba(226, 84, 72, 0)');
+    ctx.fillStyle = fg;
+    ctx.beginPath();
+    ctx.moveTo(-sz * 0.58, -sz * 0.16);
+    ctx.lineTo(-sz * 0.58 - flameLen, 0);
+    ctx.lineTo(-sz * 0.58, sz * 0.16);
+    ctx.closePath();
+    ctx.fill();
+
+    // 3. Aggressive forward-swept / twin-boom predator wing silhouette
+    const hullFill = isLight ? '#3B1A19' : '#25191A';
+    const wingTrim = '#E26D60';
+
+    ctx.fillStyle = hullFill;
+    ctx.strokeStyle = wingTrim;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(sz * 0.98, 0);
+    ctx.lineTo(sz * 0.18, -sz * 0.24);
+    ctx.lineTo(sz * 0.12, -sz * 0.96);
+    ctx.lineTo(-sz * 0.24, -sz * 0.92);
+    ctx.lineTo(-sz * 0.48, -sz * 0.32);
+    ctx.lineTo(-sz * 0.86, -sz * 0.42);
+    ctx.lineTo(-sz * 0.66, 0);
+    ctx.lineTo(-sz * 0.86, sz * 0.42);
+    ctx.lineTo(-sz * 0.48, sz * 0.32);
+    ctx.lineTo(-sz * 0.24, sz * 0.92);
+    ctx.lineTo(sz * 0.12, sz * 0.96);
+    ctx.lineTo(sz * 0.18, sz * 0.24);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // Glowing crimson canopy visor
+    ctx.fillStyle = '#F58B78';
+    ctx.beginPath();
+    ctx.ellipse(sz * 0.28, 0, sz * 0.24, sz * 0.085, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  _drawChaserCompass(ctx, chaser, camera, isLight) {
+    const sp = this.worldToScreen(chaser.x, chaser.y, camera);
+    const pad = 42;
+    if (sp.x >= pad && sp.x <= this.width - pad && sp.y >= pad && sp.y <= this.height - pad) return;
+
+    const cx = this.width * 0.5;
+    const cy = this.height * 0.5;
+    const ang = Math.atan2(sp.y - cy, sp.x - cx);
+    const ix = Math.max(pad, Math.min(this.width - pad, cx + Math.cos(ang) * (this.width * 0.45)));
+    const iy = Math.max(pad + 20, Math.min(this.height - pad - 40, cy + Math.sin(ang) * (this.height * 0.43)));
+
+    ctx.save();
+    ctx.translate(ix, iy);
+    ctx.rotate(ang);
+    ctx.fillStyle = isLight ? '#B53A2E' : '#E26D60';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-5, -5.5);
+    ctx.lineTo(-2.5, 0);
+    ctx.lineTo(-5, 5.5);
     ctx.closePath();
     ctx.fill();
     ctx.restore();

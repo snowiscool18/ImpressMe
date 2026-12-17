@@ -4,6 +4,15 @@ All notable changes to **ImpressMe / APHELION / AERO-8** are documented in this 
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [2.3.0] - 2026-12-17
+
+### Added
+- **Hostile Chaser Interceptor (`src/game/chaser-ai.js`)**: Added a crimson-obsidian enemy jet ("Wraith") that hunts you under the exact same 5-planet gravity and universal-air aerodynamics:
+  - Computes lead-target intercept pursuit and planet-avoidance banking, builds a visible dashed crimson aiming telegraph (`LOCK` warning flag in HUD), and fires 3-round bursts of glowing tracer bolts.
+  - **Gravity-Curved Fire & Planet Cover**: Enemy bolts bend through all 5 planetary gravity wells and shatter against planet crusts so you can use planets as cover.
+  - **Dogfight Rewards & Toggle**: Narrowly dodging incoming fire awards **`DODGE +40`** + boost; baiting the interceptor into crashing into a planet awards **`CHASER WRECKED! +500`** (+5s time bonus in Arcade Run) before a new chaser warps in. Toggleable via **Hostile Chaser** in the **Physics** drawer.
+- **Automated Dogfight Tests**: Expanded `tests/aero.test.mjs` to test line-of-sight planet occlusion, lock-on firing, bolt-planet impacts, and chaser planet-crash kills (27 tests total).
+
 ## [2.2.0] - 2026-12-17
 
 ### Changed

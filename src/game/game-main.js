@@ -66,6 +66,7 @@ class Aero8App {
       barThrust: $('bar-thrust'),
       barBoost: $('bar-boost'),
       hullPips: [$('hull-1'), $('hull-2'), $('hull-3')],
+      flagLock: $('flag-lock'),
       flagStall: $('flag-stall'),
       flagWake: $('flag-wake'),
       flagGraze: $('flag-graze'),
@@ -87,6 +88,7 @@ class Aero8App {
       toggleVectors: $('toggle-vectors'),
       togglePredictor: $('toggle-predictor'),
       toggleContours: $('toggle-contours'),
+      toggleChaser: $('toggle-chaser'),
       touchBar: $('touch-controls'),
       touchLeft: $('touch-left'),
       touchRight: $('touch-right'),
@@ -166,6 +168,12 @@ class Aero8App {
       this.game.tuning.showContours = e.target.checked;
       this._syncUI();
     });
+    if (d.toggleChaser) {
+      d.toggleChaser.addEventListener('change', (e) => {
+        this.game.tuning.chaserEnabled = e.target.checked;
+        this._syncUI();
+      });
+    }
   }
 
   _bindInputs() {
@@ -348,6 +356,7 @@ class Aero8App {
     d.toggleVectors.checked = g.tuning.showVectors;
     d.togglePredictor.checked = g.tuning.showPredictor;
     d.toggleContours.checked = g.tuning.showContours;
+    if (d.toggleChaser) d.toggleChaser.checked = g.tuning.chaserEnabled;
   }
 
   _updateHud() {
@@ -373,9 +382,17 @@ class Aero8App {
       d.valGrav.textContent = `${tel.gravity.mag.toFixed(2)} g`;
       d.valRho.textContent = `${tel.rho.toFixed(2)} ρ`;
 
+      const chLocked = Boolean(
+        g.tuning.chaserEnabled &&
+        g.chaser &&
+        g.chaser.alive &&
+        g.phase === 'playing' &&
+        (g.chaser.lockCharge > 0.25 || g.chaser.burstRemaining > 0)
+      );
+      if (d.flagLock) d.flagLock.classList.toggle('visible', chLocked);
       d.flagStall.classList.toggle('visible', tel.stalled);
-      d.flagWake.classList.toggle('visible', pl.inWake && !tel.stalled);
-      d.flagGraze.classList.toggle('visible', pl.grazeIntensity > 0.12 && !tel.stalled);
+      d.flagWake.classList.toggle('visible', pl.inWake && !tel.stalled && !chLocked);
+      d.flagGraze.classList.toggle('visible', pl.grazeIntensity > 0.12 && !tel.stalled && !chLocked);
     }
 
     const thrustPct = Math.round(pl.throttle * 100);
@@ -417,6 +434,12 @@ class Aero8App {
         this.audio.playGraze();
       } else if (ev.kind === 'crash') {
         this.audio.playCrash();
+      } else if (ev.kind === 'chaserShot') {
+        this.audio.playLaserShot();
+      } else if (ev.kind === 'hit') {
+        this.audio.playHit();
+      } else if (ev.kind === 'chaserKill') {
+        this.audio.playChaserKill();
       } else if (ev.kind === 'gameover') {
         this.dom.goReason.textContent = ev.reason;
         this.dom.goScore.textContent = String(Math.round(this.game.score));

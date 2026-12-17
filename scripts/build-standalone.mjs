@@ -18,6 +18,7 @@ const AERO3D_MODULES = [
 const AERO2D_MODULES = [
   'src/game/constants.js',
   'src/game/aero-physics.js',
+  'src/game/chaser-ai.js',
   'src/game/game-engine.js',
   'src/render/spacetime-gl.js',
   'src/game/game-renderer.js',

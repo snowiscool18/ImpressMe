@@ -290,6 +290,7 @@ body {
   flex-direction: column;
   gap: 2px;
   min-width: 64px;
+  white-space: nowrap;
 }
 
 .gauge-val {
@@ -299,6 +300,7 @@ body {
   display: flex;
   align-items: center;
   gap: 5px;
+  white-space: nowrap;
 }
 
 .bar-track {

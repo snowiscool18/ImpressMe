@@ -37,7 +37,7 @@
 
     <div class="center-bar hud-surface">
       <h1 class="brand-wordmark font-serif-title">Aero-8</h1>
-      <span id="app-version-tag" class="version-tag" title="Version 2.2.0">v2.2.0</span>
+      <span id="app-version-tag" class="version-tag" title="Version 2.3.0">v2.3.0</span>
       <div class="mode-pills" role="group" aria-label="Flight Mode">
         <button id="btn-mode-arcade" class="pill-btn active" type="button">Arcade Run</button>
         <button id="btn-mode-free" class="pill-btn" type="button">Free Flight</button>
@@ -91,6 +91,10 @@
       <span>Gravity Potential Contours</span>
       <input id="toggle-contours" type="checkbox" checked />
     </label>
+    <label class="toggle-row">
+      <span>Hostile Chaser</span>
+      <input id="toggle-chaser" type="checkbox" checked />
+    </label>
     <div class="vector-legend">
       <span class="legend-dot"><i style="background:#7EC4B5"></i>Lift</span>
       <span class="legend-dot"><i style="background:#E26D60"></i>Drag</span>
@@ -102,10 +106,10 @@
   <!-- Title / Launch Overlay -->
   <section id="overlay-title" class="overlay-backdrop" aria-label="Launch Screen">
     <div class="hero-card hud-surface">
-      <span class="hero-eyebrow">Zero-G Aerodynamic 5-Planet Flight</span>
+      <span class="hero-eyebrow">Zero-G Aerodynamic 5-Planet Dogfight</span>
       <h2 class="hero-title font-serif-title">Aero-8</h2>
       <p class="hero-copy">
-        Fly an acrobatic wing through zero ambient gravity filled with universal air. Two anchored planets hold a third in an exact Newtonian Figure-8 while two small companion planets sweep counter-orbiting halos — all five pull your craft, and real lift, induced drag, weathercock stability, stall separation, and slipstream wakes govern every turn.
+        Fly an acrobatic wing through zero ambient gravity filled with universal air while evading a hostile interceptor hunting you across five gravitating planets. Use planets as cover against gravity-curved fire — or bait the chaser into a planet crust for a bonus kill.
       </p>
       <div class="key-grid">
         <div class="key-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span>Pitch Wing</span></div>
@@ -193,6 +197,7 @@
         <span id="hull-3" class="hull-pip"></span>
       </div>
     </div>
+    <span id="flag-lock" class="status-flag stall font-mono-num">LOCK</span>
     <span id="flag-stall" class="status-flag stall font-mono-num">STALL</span>
     <span id="flag-graze" class="status-flag graze font-mono-num">GRAZE</span>
     <span id="flag-wake" class="status-flag wake font-mono-num">WAKE</span>
