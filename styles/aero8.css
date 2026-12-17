@@ -374,6 +374,11 @@ body {
   transition: opacity 0.25s ease;
 }
 
+.overlay-backdrop.title-dock {
+  align-items: flex-end;
+  padding-bottom: 84px;
+}
+
 .overlay-backdrop.hidden {
   opacity: 0;
   pointer-events: none;
@@ -383,12 +388,12 @@ body {
 .hero-card {
   pointer-events: auto;
   width: 100%;
-  max-width: 440px;
-  padding: 24px 26px;
+  max-width: 470px;
+  padding: 18px 22px;
   border-radius: 14px;
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 11px;
 }
 
 .hero-eyebrow {

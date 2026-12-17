@@ -1,0 +1,3717 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>AERO-8 — Zero-G Aerodynamic 3-Planet Flight</title>
+  <meta name="description" content="Fly a winged aircraft in zero ambient gravity through universal air and the gravitational fields of two fixed planets and a third planet orbiting in an exact Newtonian Figure-8." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E0B36B' stroke-width='1.8'%3E%3Crect width='24' height='24' rx='5' fill='%230B0C0F' stroke='none'/%3E%3Cpath d='M12 4l6 15-6-3.2L6 19z' fill='%23EFEBE3' stroke='%23E0B36B' stroke-width='1.2'/%3E%3C/svg%3E" />
+  <style>
+/* AERO-8 — Zero-G Aerodynamic Flight Avionics & Observatory Stylesheet */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  touch-action: none;
+}
+
+body[data-theme="dark"] {
+  --a8-bg: #0b0c0f;
+  --a8-panel: rgba(15, 16, 21, 0.82);
+  --a8-panel-hover: rgba(255, 248, 236, 0.075);
+  --a8-border: rgba(235, 224, 206, 0.14);
+  --a8-border-strong: rgba(235, 224, 206, 0.26);
+  --a8-highlight: inset 0 1px 0 rgba(255, 248, 236, 0.06);
+  --a8-ink: #efebe3;
+  --a8-muted: #9b958b;
+  --a8-accent: #e0b36b;
+  --a8-accent-soft: rgba(224, 179, 107, 0.16);
+  --a8-accent-ink: #14110d;
+  --a8-sage: #7ec4b5;
+  --a8-warn: #e39056;
+  --a8-danger: #e26d60;
+  --a8-shadow: 0 14px 36px rgba(0, 0, 0, 0.48);
+}
+
+body[data-theme="light"] {
+  --a8-bg: #f4f0e8;
+  --a8-panel: rgba(248, 244, 236, 0.88);
+  --a8-panel-hover: rgba(48, 40, 30, 0.065);
+  --a8-border: rgba(54, 46, 36, 0.16);
+  --a8-border-strong: rgba(54, 46, 36, 0.3);
+  --a8-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --a8-ink: #1f1b17;
+  --a8-muted: #655d52;
+  --a8-accent: #8f5623;
+  --a8-accent-soft: rgba(143, 86, 35, 0.12);
+  --a8-accent-ink: #faf6ee;
+  --a8-sage: #247868;
+  --a8-warn: #b65e22;
+  --a8-danger: #b53a2e;
+  --a8-shadow: 0 10px 28px rgba(42, 34, 24, 0.12);
+}
+
+body {
+  background: var(--a8-bg);
+  color: var(--a8-ink);
+}
+
+.stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.font-serif-title {
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.font-mono-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+.hud-surface {
+  background: var(--a8-panel);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--a8-border);
+  box-shadow: var(--a8-shadow), var(--a8-highlight);
+}
+
+/* Top HUD Row */
+.top-hud {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+}
+
+.top-hud > * {
+  pointer-events: auto;
+}
+
+.score-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 14px;
+  padding: 6px 14px;
+  border-radius: 10px;
+}
+
+.stat-col {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.stat-label {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--a8-muted);
+  line-height: 1;
+}
+
+.stat-value {
+  font-size: 16px;
+  font-weight: 700;
+  color: var(--a8-ink);
+  line-height: 1.2;
+}
+
+.stat-value.accent {
+  color: var(--a8-accent);
+}
+
+.stat-value.sage {
+  color: var(--a8-sage);
+}
+
+.stat-value.danger {
+  color: var(--a8-danger);
+}
+
+.center-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 6px 4px 12px;
+  border-radius: 10px;
+}
+
+.brand-wordmark {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--a8-ink);
+  margin: 0 4px 0 0;
+  line-height: 1;
+}
+
+.mode-pills {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  background: var(--a8-panel-hover);
+}
+
+.pill-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--a8-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 9px;
+  border-radius: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.pill-btn:hover {
+  color: var(--a8-ink);
+}
+
+.pill-btn.active {
+  background: var(--a8-accent);
+  color: var(--a8-accent-ink);
+  font-weight: 600;
+}
+
+.tools-cluster {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+}
+
+.icon-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--a8-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  text-decoration: none;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.icon-btn:hover {
+  background: var(--a8-panel-hover);
+}
+
+.icon-btn.active {
+  background: var(--a8-accent-soft);
+  border-color: var(--a8-border-strong);
+  color: var(--a8-accent);
+}
+
+.icon-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.divider-v {
+  width: 1px;
+  height: 18px;
+  background: var(--a8-border);
+  margin: 0 2px;
+}
+
+/* Bottom Avionics Instrument Bar */
+.avionics-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 8px 16px;
+  border-radius: 12px;
+  max-width: calc(100vw - 28px);
+}
+
+.gauge-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 64px;
+}
+
+.gauge-val {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--a8-ink);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.bar-track {
+  width: 78px;
+  height: 6px;
+  border-radius: 99px;
+  background: var(--a8-panel-hover);
+  border: 1px solid var(--a8-border);
+  overflow: hidden;
+}
+
+.bar-fill {
+  height: 100%;
+  width: 100%;
+  background: var(--a8-accent);
+  transition: width 0.06s linear;
+}
+
+.bar-fill.sage {
+  background: var(--a8-sage);
+}
+
+.hull-pips {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  height: 18px;
+}
+
+.hull-pip {
+  width: 11px;
+  height: 11px;
+  border-radius: 3px;
+  background: var(--a8-sage);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  transition: opacity 0.2s ease, background-color 0.2s ease;
+}
+
+.hull-pip.lost {
+  background: var(--a8-panel-hover);
+  opacity: 0.35;
+}
+
+.status-flag {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  padding: 2px 7px;
+  border-radius: 5px;
+  display: none;
+}
+
+.status-flag.visible {
+  display: inline-block;
+}
+
+.status-flag.stall {
+  background: rgba(226, 109, 96, 0.2);
+  border: 1px solid var(--a8-danger);
+  color: var(--a8-danger);
+}
+
+.status-flag.wake {
+  background: rgba(126, 196, 181, 0.18);
+  border: 1px solid var(--a8-sage);
+  color: var(--a8-sage);
+}
+
+.status-flag.graze {
+  background: rgba(224, 179, 107, 0.2);
+  border: 1px solid var(--a8-accent);
+  color: var(--a8-accent);
+}
+
+/* Center Overlay Modal (Title & Game Over) */
+.overlay-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  pointer-events: none;
+  transition: opacity 0.25s ease;
+}
+
+.overlay-backdrop.title-dock {
+  align-items: flex-end;
+  padding-bottom: 84px;
+}
+
+.overlay-backdrop.hidden {
+  opacity: 0;
+  pointer-events: none;
+  display: none;
+}
+
+.hero-card {
+  pointer-events: auto;
+  width: 100%;
+  max-width: 470px;
+  padding: 18px 22px;
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.hero-eyebrow {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--a8-accent);
+}
+
+.hero-title {
+  font-size: 28px;
+  font-weight: 700;
+  margin: 0;
+  line-height: 1.1;
+  color: var(--a8-ink);
+}
+
+.hero-copy {
+  font-size: 13px;
+  color: var(--a8-muted);
+  margin: 0;
+  line-height: 1.5;
+}
+
+.key-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 12px;
+  padding: 11px 12px;
+  border-radius: 10px;
+  background: var(--a8-panel-hover);
+  border: 1px solid var(--a8-border);
+  font-size: 12px;
+}
+
+.key-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: var(--a8-muted);
+}
+
+kbd {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--a8-border-strong);
+  background: var(--a8-panel);
+  color: var(--a8-ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.hero-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 2px;
+}
+
+.cta-primary {
+  flex: 1;
+  appearance: none;
+  border: none;
+  background: var(--a8-accent);
+  color: var(--a8-accent-ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 700;
+  padding: 11px 16px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: transform 0.12s ease, opacity 0.15s ease;
+}
+
+.cta-primary:hover {
+  opacity: 0.92;
+  transform: translateY(-1px);
+}
+
+.cta-secondary {
+  appearance: none;
+  border: 1px solid var(--a8-border-strong);
+  background: var(--a8-panel-hover);
+  color: var(--a8-ink);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 11px 14px;
+  border-radius: 9px;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.cta-secondary:hover {
+  background: var(--a8-accent-soft);
+}
+
+.summary-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--a8-panel-hover);
+  border: 1px solid var(--a8-border);
+}
+
+/* Collapsible Flight Physics Tuning Drawer */
+.physics-drawer {
+  position: fixed;
+  top: 62px;
+  right: 14px;
+  width: 286px;
+  max-width: calc(100vw - 28px);
+  z-index: 25;
+  border-radius: 12px;
+  padding: 13px 15px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  transition: opacity 0.22s ease, transform 0.22s ease;
+}
+
+.physics-drawer.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(14px);
+}
+
+.drawer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--a8-border);
+  padding-bottom: 8px;
+}
+
+.drawer-head h2 {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  margin: 0;
+}
+
+.close-x {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--a8-muted);
+  font-size: 16px;
+  cursor: pointer;
+  padding: 2px 5px;
+  border-radius: 4px;
+}
+
+.close-x:hover {
+  color: var(--a8-ink);
+  background: var(--a8-panel-hover);
+}
+
+.tune-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+}
+
+.tune-row-top {
+  display: flex;
+  justify-content: space-between;
+  color: var(--a8-ink);
+}
+
+.tune-row input[type="range"] {
+  width: 100%;
+  accent-color: var(--a8-accent);
+  cursor: pointer;
+}
+
+.toggle-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  color: var(--a8-ink);
+  cursor: pointer;
+}
+
+.toggle-row input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 99px;
+  background: var(--a8-panel-hover);
+  border: 1px solid var(--a8-border-strong);
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.18s ease;
+}
+
+.toggle-row input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--a8-muted);
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.toggle-row input[type="checkbox"]:checked {
+  background: var(--a8-accent);
+  border-color: var(--a8-accent);
+}
+
+.toggle-row input[type="checkbox"]:checked::after {
+  transform: translateX(14px);
+  background: var(--a8-accent-ink);
+}
+
+.vector-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  font-size: 11px;
+  color: var(--a8-muted);
+  padding-top: 6px;
+  border-top: 1px solid var(--a8-border);
+}
+
+.legend-dot {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.legend-dot i {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+}
+
+/* Mobile / Touch Flight Controls */
+.touch-controls {
+  display: none;
+  position: fixed;
+  left: 14px;
+  right: 14px;
+  bottom: 72px;
+  z-index: 22;
+  justify-content: space-between;
+  pointer-events: none;
+}
+
+.touch-group {
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+}
+
+.touch-btn {
+  appearance: none;
+  width: 54px;
+  height: 54px;
+  border-radius: 12px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--a8-ink);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.touch-btn:active,
+.touch-btn.pressed {
+  background: var(--a8-accent);
+  color: var(--a8-accent-ink);
+}
+
+@media (hover: none) and (pointer: coarse), (max-width: 760px) {
+  .touch-controls.active {
+    display: flex;
+  }
+
+  .top-hud {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .center-bar {
+    order: 3;
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .avionics-dock {
+    bottom: 10px;
+    gap: 10px;
+    padding: 6px 12px;
+  }
+
+  .gauge-cell {
+    min-width: 50px;
+  }
+
+  .bar-track {
+    width: 54px;
+  }
+
+  .hide-mobile {
+    display: none;
+  }
+}
+
+  </style>
+</head>
+<body data-theme="dark">
+  <main class="stage" aria-label="AERO-8 Zero-G Aerodynamic Flight Arena">
+    <canvas id="spacetime-canvas" aria-hidden="true"></canvas>
+    <canvas id="game-canvas"></canvas>
+  </main>
+
+  <!-- Top Flight HUD -->
+  <header class="top-hud">
+    <div class="score-cluster hud-surface" aria-label="Score and Timer">
+      <div class="stat-col">
+        <span class="stat-label">Score</span>
+        <span id="val-score" class="stat-value font-mono-num">0</span>
+      </div>
+      <div class="stat-col">
+        <span class="stat-label">Combo</span>
+        <span id="val-combo" class="stat-value font-mono-num accent">×1</span>
+      </div>
+      <div class="stat-col">
+        <span class="stat-label">Gates</span>
+        <span id="val-gates" class="stat-value font-mono-num sage">0</span>
+      </div>
+      <div id="col-timer" class="stat-col">
+        <span class="stat-label">Clock</span>
+        <span id="val-timer" class="stat-value font-mono-num">60.0s</span>
+      </div>
+    </div>
+
+    <div class="center-bar hud-surface">
+      <h1 class="brand-wordmark font-serif-title">Aero-8</h1>
+      <div class="mode-pills" role="group" aria-label="Flight Mode">
+        <button id="btn-mode-arcade" class="pill-btn active" type="button">Arcade Run</button>
+        <button id="btn-mode-free" class="pill-btn" type="button">Free Flight</button>
+      </div>
+    </div>
+
+    <div class="tools-cluster hud-surface" role="toolbar" aria-label="Flight Tools">
+      <button id="btn-vectors" class="icon-btn" type="button" title="Toggle Live Lift / Drag / Thrust / Gravity Vectors (V)">
+        <span>Vectors</span>
+      </button>
+      <button id="btn-physics" class="icon-btn" type="button" title="Atmosphere & Gravity Tuning">
+        <span>Physics</span>
+      </button>
+      <span class="divider-v" aria-hidden="true"></span>
+      <button id="btn-audio" class="icon-btn" type="button" title="Toggle Engine & Wind Audio (M)" aria-label="Toggle Sound">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M2.5 6.2h2.6L8.8 3.2v9.6L5.1 9.8H2.5z" stroke-linejoin="round" />
+          <path d="M11.2 5.4a3.6 3.6 0 0 1 0 5.2M13 3.6a6 6 0 0 1 0 8.8" stroke-linecap="round" />
+        </svg>
+      </button>
+      <button id="btn-theme" class="icon-btn" type="button" title="Switch Theme" aria-label="Switch Theme"></button>
+      <button id="btn-restart" class="icon-btn" type="button" title="Restart Run (R)">Reset</button>
+      <a class="icon-btn hide-mobile" href="./observatory.html" title="Open N-Body Observatory">Observatory</a>
+    </div>
+  </header>
+
+  <!-- Collapsible Flight Physics Tuning Drawer -->
+  <aside id="physics-drawer" class="physics-drawer hud-surface hidden" aria-label="Flight Physics Tuning">
+    <div class="drawer-head">
+      <h2>Flight Physics</h2>
+      <button id="btn-close-physics" class="close-x" type="button" aria-label="Close">&times;</button>
+    </div>
+    <label class="tune-row">
+      <span class="tune-row-top"><span>Universal Air Density (ρ)</span><span id="readout-air" class="font-mono-num">1.00×</span></span>
+      <input id="slider-air" type="range" min="0.15" max="2.4" step="0.05" value="1.0" />
+    </label>
+    <label class="tune-row">
+      <span class="tune-row-top"><span>3-Planet Gravity (G)</span><span id="readout-grav" class="font-mono-num">1.00×</span></span>
+      <input id="slider-grav" type="range" min="0.4" max="2.0" step="0.05" value="1.0" />
+    </label>
+    <label class="toggle-row">
+      <span>Live Force Vectors (V)</span>
+      <input id="toggle-vectors" type="checkbox" />
+    </label>
+    <label class="toggle-row">
+      <span>Flight Path Predictor</span>
+      <input id="toggle-predictor" type="checkbox" checked />
+    </label>
+    <label class="toggle-row">
+      <span>Gravity Potential Contours</span>
+      <input id="toggle-contours" type="checkbox" checked />
+    </label>
+    <div class="vector-legend">
+      <span class="legend-dot"><i style="background:#7EC4B5"></i>Lift</span>
+      <span class="legend-dot"><i style="background:#E26D60"></i>Drag</span>
+      <span class="legend-dot"><i style="background:#F4C97E"></i>Thrust</span>
+      <span class="legend-dot"><i style="background:#D9D2C5"></i>3-Planet Gravity</span>
+    </div>
+  </aside>
+
+  <!-- Title / Launch Overlay -->
+  <section id="overlay-title" class="overlay-backdrop" aria-label="Launch Screen">
+    <div class="hero-card hud-surface">
+      <span class="hero-eyebrow">Zero-G Aerodynamic Flight</span>
+      <h2 class="hero-title font-serif-title">Aero-8</h2>
+      <p class="hero-copy">
+        Fly an acrobatic wing through zero ambient gravity filled with universal air. Two planets are anchored in place while a third weaves an exact Newtonian Figure-8 around them — all three pull your craft, and real lift, induced drag, weathercock stability, stall separation, and slipstream wakes govern every turn.
+      </p>
+      <div class="key-grid">
+        <div class="key-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span>Pitch Wing</span></div>
+        <div class="key-item"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> <span>Thrust / Brake</span></div>
+        <div class="key-item"><kbd>Shift</kbd> / <kbd>Space</kbd> <span>Afterburner</span></div>
+        <div class="key-item"><kbd>V</kbd> <span>Force Vectors</span></div>
+      </div>
+      <div class="hero-actions">
+        <button id="btn-start-arcade" class="cta-primary" type="button">Launch Arcade Run</button>
+        <button id="btn-start-free" class="cta-secondary" type="button">Free Flight</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Game Over Summary Overlay -->
+  <section id="overlay-gameover" class="overlay-backdrop hidden" aria-label="Flight Summary">
+    <div class="hero-card hud-surface">
+      <span id="go-reason" class="hero-eyebrow">Flight Complete</span>
+      <h2 class="hero-title font-serif-title">Run Debrief</h2>
+      <div class="summary-stats">
+        <div class="stat-col">
+          <span class="stat-label">Score</span>
+          <span id="go-score" class="stat-value font-mono-num accent">0</span>
+        </div>
+        <div class="stat-col">
+          <span class="stat-label">Gates</span>
+          <span id="go-gates" class="stat-value font-mono-num sage">0</span>
+        </div>
+        <div class="stat-col">
+          <span class="stat-label">Best</span>
+          <span id="go-best" class="stat-value font-mono-num">0</span>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button id="btn-fly-again" class="cta-primary" type="button">Fly Again (R)</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- Touch Flight Controls (Mobile / Tablet) -->
+  <div id="touch-controls" class="touch-controls" aria-label="Touch Flight Controls">
+    <div class="touch-group">
+      <button id="touch-left" class="touch-btn hud-surface" type="button">PITCH ↺</button>
+      <button id="touch-right" class="touch-btn hud-surface" type="button">PITCH ↻</button>
+    </div>
+    <div class="touch-group">
+      <button id="touch-brake" class="touch-btn hud-surface" type="button">BRAKE</button>
+      <button id="touch-boost" class="touch-btn hud-surface" type="button">BOOST</button>
+    </div>
+  </div>
+
+  <!-- Bottom Avionics Instrument Bar -->
+  <footer class="avionics-dock hud-surface" aria-label="Flight Avionics">
+    <div class="gauge-cell">
+      <span class="stat-label">Airspeed</span>
+      <span id="val-airspeed" class="gauge-val font-mono-num">120 kt</span>
+    </div>
+    <div class="gauge-cell">
+      <span class="stat-label">AoA <span style="text-transform:none">α</span></span>
+      <span class="gauge-val font-mono-num">
+        <span id="val-aoa">+0°</span>
+      </span>
+    </div>
+    <div class="gauge-cell">
+      <span class="stat-label">3-Body g</span>
+      <span id="val-grav" class="gauge-val font-mono-num">0.42 g</span>
+    </div>
+    <div class="gauge-cell hide-mobile">
+      <span class="stat-label">Air Density</span>
+      <span id="val-rho" class="gauge-val font-mono-num">1.00 ρ</span>
+    </div>
+    <div class="gauge-cell">
+      <span class="stat-label">Afterburner</span>
+      <div class="bar-track"><div id="bar-boost" class="bar-fill"></div></div>
+    </div>
+    <div class="gauge-cell">
+      <span class="stat-label">Hull</span>
+      <div class="hull-pips">
+        <span id="hull-1" class="hull-pip"></span>
+        <span id="hull-2" class="hull-pip"></span>
+        <span id="hull-3" class="hull-pip"></span>
+      </div>
+    </div>
+    <span id="flag-stall" class="status-flag stall font-mono-num">STALL</span>
+    <span id="flag-graze" class="status-flag graze font-mono-num">GRAZE</span>
+    <span id="flag-wake" class="status-flag wake font-mono-num">WAKE</span>
+  </footer>
+
+  <script>
+(() => {
+'use strict';
+
+// ===== src/game/constants.js =====
+/**
+ * Exact physical parameters for AERO-8:
+ *  - Euler's two-fixed-center Newtonian gravitational Figure-8 system
+ *  - Zero-G universal-atmosphere symmetric acrobatic flight model
+ */
+
+// Exact 4th-order Yoshida symplectic coefficients
+const CBRT2 = Math.cbrt(2);
+const W1 = 1 / (2 - CBRT2);
+const W0 = -CBRT2 / (2 - CBRT2);
+const YOSHIDA_C = Object.freeze([W1 / 2, (W0 + W1) / 2, (W0 + W1) / 2, W1 / 2]);
+const YOSHIDA_D = Object.freeze([W1, W0, W1]);
+
+// Euler two-fixed-center exact Figure-8 orbital solution (computed via Newton shooting):
+// Fixed planets at (-1.05, 0) and (+1.05, 0) with M = 1.0, G = 1.0.
+// Orbiting 3rd planet starts at (0, 0) with (vx0, vy0) -> full-period closure error 8.23e-13.
+const SYSTEM_CONFIG = Object.freeze({
+  fixedHalfSeparation: 1.05,
+  fixedMass: 1.0,
+  orbitMassForPlane: 0.55,
+  orbitInitialVx: 0.81647970273646,
+  orbitInitialVy: 1.23440710262838,
+  orbitExactPeriod: 11.27032724579088,
+  orbitTimeScale: 0.62, // Pacing multiplier so the orbiting planet sweeps smoothly around the arena
+  planeGravityG: 0.42,  // Gravitational coupling felt by the plane from all 3 planets
+  planeSoftening: 0.04,
+  arenaSoftRadius: 3.55,
+  arenaHardRadius: 4.45,
+});
+const PLANET_DEFS = Object.freeze([
+  {
+    id: 'solis',
+    name: 'Solis (Fixed)',
+    fixed: true,
+    x: -SYSTEM_CONFIG.fixedHalfSeparation,
+    y: 0,
+    mass: SYSTEM_CONFIG.fixedMass,
+    radius: 0.24,
+    atmoRadius: 0.48,
+    color: '#E59B56',
+    atmoColor: '#F3C582',
+    swirlDir: 1,
+  },
+  {
+    id: 'caelum',
+    name: 'Caelum (Fixed)',
+    fixed: true,
+    x: SYSTEM_CONFIG.fixedHalfSeparation,
+    y: 0,
+    mass: SYSTEM_CONFIG.fixedMass,
+    radius: 0.24,
+    atmoRadius: 0.48,
+    color: '#7FB2CE',
+    atmoColor: '#B5D8EB',
+    swirlDir: -1,
+  },
+  {
+    id: 'vesper',
+    name: 'Vesper (Orbiting)',
+    fixed: false,
+    x: 0,
+    y: 0,
+    mass: SYSTEM_CONFIG.orbitMassForPlane,
+    radius: 0.165,
+    atmoRadius: 0.36,
+    color: '#D96E5B',
+    atmoColor: '#F2A98C',
+    swirlDir: 1,
+  },
+]);
+
+// Symmetric acrobatic airfoil & flight envelope constants (tuned for zero-G universal air)
+const AERO_CONFIG = Object.freeze({
+  wingArea: 1.0,
+  cd0: 1.12,           // Baseline parasitic drag -> cruise ~1.55 u/s at full throttle
+  inducedK: 0.055,     // Induced drag k * CL^2
+  stallDrag: 1.15,     // Additional separated-flow pressure drag sin^2(alpha)
+  airbrakeCd: 0.85,    // Deployable speedbrake drag increment
+  liftSlope: 4.2,      // Attached thin-airfoil lift coefficient C_L ~ liftSlope * sin(2*alpha)
+  postStallLift: 1.65, // Separated post-stall lift coefficient
+  stallAngleRad: (26 * Math.PI) / 180,
+  cruiseThrust: 1.38,
+  boostThrust: 1.62,
+  inertia: 0.18,
+  weathercockK: 2.45,  // Tailplane restoring torque proportional to rho * V^2 * sin(alpha)
+  elevatorK: 0.72,     // Dynamic-pressure elevator pitch authority
+  propwashK: 0.40,     // Propwash flow over tailplane for low-speed stall recovery
+  angularDamp: 1.35,   // Aerodynamic pitch-rate damping
+});
+
+// ===== src/game/aero-physics.js =====
+function wrapAngle(a) {
+  let r = a;
+  while (r > Math.PI) r -= Math.PI * 2;
+  while (r < -Math.PI) r += Math.PI * 2;
+  return r;
+}
+
+/**
+ * Create the 3-planet Euler two-fixed-center Figure-8 system:
+ *  - Two fixed planets at (-1.05, 0) and (+1.05, 0)
+ *  - Third planet orbiting both in an exact Newtonian Figure-8 lemniscate
+ */
+function createPlanetSystem() {
+  return PLANET_DEFS.map((def) => ({
+    ...def,
+    vx: def.fixed ? 0 : SYSTEM_CONFIG.orbitInitialVx,
+    vy: def.fixed ? 0 : SYSTEM_CONFIG.orbitInitialVy,
+    trail: [],
+    maxTrail: 360,
+    wakeHistory: [], // Stores recent positions & velocities to synthesize aerodynamic slipstream wake
+  }));
+}
+
+/**
+ * Exact Newtonian gravitational acceleration on the orbiting 3rd planet
+ * exerted by the two fixed planets (Euler's two-fixed-center problem).
+ */
+function computeOrbiterAccel(x, y) {
+  const d = SYSTEM_CONFIG.fixedHalfSeparation;
+  const M = SYSTEM_CONFIG.fixedMass;
+
+  const dx1 = -d - x;
+  const dy1 = -y;
+  const r1 = Math.hypot(dx1, dy1);
+  const f1 = M / (r1 * r1 * r1);
+
+  const dx2 = d - x;
+  const dy2 = -y;
+  const r2 = Math.hypot(dx2, dy2);
+  const f2 = M / (r2 * r2 * r2);
+
+  return {
+    ax: dx1 * f1 + dx2 * f2,
+    ay: dy1 * f1 + dy2 * f2,
+  };
+}
+
+/**
+ * Advance the orbiting 3rd planet by `dt` using 4th-order Yoshida symplectic integration
+ * so its Figure-8 orbit around the two fixed planets never decays or drifts.
+ */
+function stepOrbitingPlanet(planets, dt) {
+  const orb = planets[2];
+  if (!orb || orb.fixed) return;
+
+  const scaledDt = dt * SYSTEM_CONFIG.orbitTimeScale;
+  let x = orb.x;
+  let y = orb.y;
+  let vx = orb.vx;
+  let vy = orb.vy;
+
+  for (let s = 0; s < 3; s++) {
+    x += vx * YOSHIDA_C[s] * scaledDt;
+    y += vy * YOSHIDA_C[s] * scaledDt;
+    const { ax, ay } = computeOrbiterAccel(x, y);
+    vx += ax * YOSHIDA_D[s] * scaledDt;
+    vy += ay * YOSHIDA_D[s] * scaledDt;
+  }
+  x += vx * YOSHIDA_C[3] * scaledDt;
+  y += vy * YOSHIDA_C[3] * scaledDt;
+
+  orb.x = x;
+  orb.y = y;
+  orb.vx = vx;
+  orb.vy = vy;
+}
+
+/**
+ * Compute total Newtonian gravitational acceleration felt by the plane
+ * from ALL THREE planets (both fixed planets + the moving 3rd planet).
+ */
+function computePlaneGravity(x, y, planets, gravityScale = 1.0) {
+  const Gp = SYSTEM_CONFIG.planeGravityG * gravityScale;
+  const eps2 = SYSTEM_CONFIG.planeSoftening * SYSTEM_CONFIG.planeSoftening;
+  let gx = 0;
+  let gy = 0;
+
+  for (let i = 0; i < planets.length; i++) {
+    const p = planets[i];
+    const dx = p.x - x;
+    const dy = p.y - y;
+    const r2 = dx * dx + dy * dy + eps2;
+    const invR = 1 / Math.sqrt(r2);
+    const f = Gp * p.mass * invR * invR * invR;
+    gx += dx * f;
+    gy += dy * f;
+  }
+
+  return { gx, gy, mag: Math.hypot(gx, gy) };
+}
+
+/**
+ * Sample universal atmospheric density and local air velocity (wind / slipstream):
+ *  - Air permeates the entire zero-G space (baseline rho = 1.0 * airDensityScale).
+ *  - Density thickens gently inside planetary atmospheric shells.
+ *  - The orbiting 3rd planet drags a real aerodynamic slipstream wake behind it,
+ *    and fixed planets induce subtle atmospheric circulation near their envelopes.
+ *  - Beyond the soft arena boundary, a smooth return breeze curves stray craft back in.
+ */
+function sampleAirfield(x, y, planets, airDensityScale = 1.0) {
+  let rhoFactor = 1.0;
+  let wx = 0;
+  let wy = 0;
+  let wakeStrength = 0;
+
+  for (let i = 0; i < planets.length; i++) {
+    const p = planets[i];
+    const dx = x - p.x;
+    const dy = y - p.y;
+    const d = Math.hypot(dx, dy);
+
+    // Atmospheric shell compression near each planet
+    const alt = Math.max(0, d - p.radius);
+    if (alt < 0.85) {
+      rhoFactor += 0.82 * Math.exp(-(alt * alt) / 0.068);
+    }
+
+    // Gentle tangential atmospheric breeze inside each planet's upper shell
+    if (d > p.radius * 0.9 && d < p.atmoRadius * 1.45) {
+      const env = Math.exp(-Math.pow((d - p.atmoRadius * 0.85) / 0.24, 2));
+      const tx = (-dy / d) * p.swirlDir;
+      const ty = (dx / d) * p.swirlDir;
+      const swirl = 0.16 * env;
+      wx += tx * swirl;
+      wy += ty * swirl;
+    }
+
+    // Moving planet aerodynamic slipstream wake
+    if (!p.fixed && p.wakeHistory && p.wakeHistory.length > 0) {
+      const n = p.wakeHistory.length;
+      for (let k = n - 1; k >= 0; k -= 2) {
+        const node = p.wakeHistory[k];
+        const ageFrac = (k + 1) / n; // 1 = freshest wake right behind planet
+        const ndx = x - node.x;
+        const ndy = y - node.y;
+        const r2 = ndx * ndx + ndy * ndy;
+        if (r2 < 0.34) {
+          const w = Math.exp(-r2 / 0.055) * ageFrac * 0.24;
+          wx += node.vx * SYSTEM_CONFIG.orbitTimeScale * w;
+          wy += node.vy * SYSTEM_CONFIG.orbitTimeScale * w;
+          wakeStrength = Math.max(wakeStrength, w * 3.8);
+        }
+      }
+    }
+  }
+
+  // Soft stratospheric return breeze far outside the 3-planet arena
+  const rArena = Math.hypot(x, y);
+  if (rArena > SYSTEM_CONFIG.arenaSoftRadius) {
+    const excess = rArena - SYSTEM_CONFIG.arenaSoftRadius;
+    const push = Math.min(1.8, excess * 0.75);
+    wx -= (x / rArena) * push;
+    wy -= (y / rArena) * push;
+  }
+
+  return {
+    rho: Math.max(0.08, rhoFactor * airDensityScale),
+    wx,
+    wy,
+    wakeStrength: Math.min(1, wakeStrength),
+  };
+}
+
+/**
+ * Compute thin-airfoil lift and drag coefficients for a symmetric acrobatic wing
+ * with smooth aerodynamic stall separation above +/- 26 degrees angle of attack.
+ */
+function computeAeroCoefficients(alphaRad, airbrake = 0) {
+  const absA = Math.abs(alphaRad);
+  const stall = AERO_CONFIG.stallAngleRad;
+
+  // Smooth sigmoid transition across the stall boundary (half-width ~5 deg)
+  const stallBlend = 1 / (1 + Math.exp(-(absA - stall) / 0.085));
+
+  const clAttached = AERO_CONFIG.liftSlope * Math.sin(2 * alphaRad);
+  const clPostStall = AERO_CONFIG.postStallLift * Math.sin(2 * alphaRad);
+  const cl = clAttached * (1 - stallBlend) + clPostStall * stallBlend;
+
+  const sinA = Math.sin(alphaRad);
+  const cd =
+    AERO_CONFIG.cd0 +
+    AERO_CONFIG.inducedK * cl * cl +
+    AERO_CONFIG.stallDrag * sinA * sinA * (0.45 + 0.55 * stallBlend) +
+    AERO_CONFIG.airbrakeCd * airbrake;
+
+  return {
+    cl,
+    cd,
+    stallFactor: stallBlend,
+    stalled: absA > stall,
+  };
+}
+
+/**
+ * Evaluate all instantaneous physical forces and aerodynamic torque on the aircraft:
+ *  - Lift (strictly perpendicular to relative airflow)
+ *  - Drag (strictly opposite relative airflow)
+ *  - Engine + Afterburner Thrust (along aircraft nose)
+ *  - Gravity from all 3 planets
+ *  - Weathercock tailplane stability + dynamic-pressure elevator torque + pitch damping
+ */
+function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
+  const airDensityScale = tuning.airDensity ?? 1.0;
+  const gravityScale = tuning.gravityScale ?? 1.0;
+
+  const air = sampleAirfield(plane.x, plane.y, planets, airDensityScale);
+  const vrx = plane.vx - air.wx;
+  const vry = plane.vy - air.wy;
+  const airspeed = Math.hypot(vrx, vry);
+
+  const cosT = Math.cos(plane.angle);
+  const sinT = Math.sin(plane.angle);
+  // Forward nose vector f = (cosT, sinT); left wing normal n = (-sinT, cosT)
+  let ux = cosT;
+  let uy = sinT;
+  let alpha = 0;
+
+  if (airspeed > 1e-4) {
+    ux = vrx / airspeed;
+    uy = vry / airspeed;
+    // Angle of attack: positive when nose is pitched CCW relative to airflow vector u
+    const dotF = ux * cosT + uy * sinT;
+    const dotNegN = ux * sinT - uy * cosT;
+    alpha = Math.atan2(dotNegN, dotF);
+  }
+
+  // Lift normal l is 90 deg CCW from relative airflow u
+  const lx = -uy;
+  const ly = ux;
+
+  const aero = computeAeroCoefficients(alpha, controls.airbrake ? 1 : 0);
+  const q = 0.5 * air.rho * airspeed * airspeed; // Dynamic pressure
+
+  const liftMag = q * AERO_CONFIG.wingArea * aero.cl;
+  const dragMag = q * AERO_CONFIG.wingArea * aero.cd;
+
+  const liftX = lx * liftMag;
+  const liftY = ly * liftMag;
+  const dragX = -ux * dragMag;
+  const dragY = -uy * dragMag;
+
+  const boostActive = controls.boost && plane.boost > 0.02 ? 1 : 0;
+  const thrustMag =
+    AERO_CONFIG.cruiseThrust * plane.throttle + AERO_CONFIG.boostThrust * boostActive;
+  const thrustX = cosT * thrustMag;
+  const thrustY = sinT * thrustMag;
+
+  const grav = computePlaneGravity(plane.x, plane.y, planets, gravityScale);
+
+  // Pitching moments (weathercock stability + elevator control + aerodynamic pitch damping)
+  const weathercockTorque = -AERO_CONFIG.weathercockK * air.rho * airspeed * airspeed * Math.sin(alpha);
+  const controlAuthority =
+    AERO_CONFIG.elevatorK * air.rho * airspeed * airspeed +
+    AERO_CONFIG.propwashK * (0.35 + plane.throttle + boostActive * 0.9);
+  const elevatorTorque = controls.steer * controlAuthority;
+  const dampingTorque = -AERO_CONFIG.angularDamp * (air.rho * airspeed + 0.45) * plane.omega;
+
+  // Mild aerodynamic buffet torque noise when deeply stalled
+  const buffetTorque =
+    aero.stalled && airspeed > 0.35
+      ? Math.sin(plane.flightTime * 37.0) * aero.stallFactor * 0.16 * airspeed
+      : 0;
+
+  const totalTorque = weathercockTorque + elevatorTorque + dampingTorque + buffetTorque;
+
+  return {
+    ax: liftX + dragX + thrustX + grav.gx,
+    ay: liftY + dragY + thrustY + grav.gy,
+    alphaAcc: totalTorque / AERO_CONFIG.inertia,
+    telemetry: {
+      airspeed,
+      alpha,
+      alphaDeg: (alpha * 180) / Math.PI,
+      rho: air.rho,
+      wakeStrength: air.wakeStrength,
+      q,
+      cl: aero.cl,
+      cd: aero.cd,
+      stalled: aero.stalled && airspeed > 0.35,
+      stallFactor: aero.stallFactor,
+      boostActive: Boolean(boostActive),
+      lift: { x: liftX, y: liftY, mag: Math.abs(liftMag) },
+      drag: { x: dragX, y: dragY, mag: dragMag },
+      thrust: { x: thrustX, y: thrustY, mag: thrustMag },
+      gravity: { x: grav.gx, y: grav.gy, mag: grav.mag },
+      gLoad: Math.hypot(liftX + dragX + thrustX, liftY + dragY + thrustY),
+    },
+  };
+}
+
+/**
+ * Advance the plane by `dt` using RK2 midpoint integration for crisp aero stability.
+ */
+function stepPlane(plane, planets, controls, dt, tuning = {}) {
+  // Smooth throttle & boost resource update
+  if (controls.throttleUp) {
+    plane.throttle = Math.min(1, plane.throttle + dt * 1.4);
+  } else if (controls.airbrake) {
+    plane.throttle = Math.max(0.08, plane.throttle - dt * 1.8);
+  } else {
+    // Gentle hold at cruise throttle (~0.78) unless user adjusts
+    plane.throttle += (0.78 - plane.throttle) * Math.min(1, dt * 0.35);
+  }
+
+  const boosting = controls.boost && plane.boost > 0.02;
+  if (boosting) {
+    plane.boost = Math.max(0, plane.boost - dt * 0.42);
+  } else {
+    plane.boost = Math.min(1, plane.boost + dt * 0.14);
+  }
+
+  plane.elevatorDeflect += (controls.steer - plane.elevatorDeflect) * Math.min(1, dt * 16);
+  plane.airbrakeDeploy += ((controls.airbrake ? 1 : 0) - plane.airbrakeDeploy) * Math.min(1, dt * 14);
+  plane.flightTime += dt;
+
+  // Midpoint RK2 step
+  const k1 = evaluatePlaneForces(plane, planets, controls, tuning);
+  const mid = {
+    ...plane,
+    x: plane.x + plane.vx * (0.5 * dt),
+    y: plane.y + plane.vy * (0.5 * dt),
+    vx: plane.vx + k1.ax * (0.5 * dt),
+    vy: plane.vy + k1.ay * (0.5 * dt),
+    angle: wrapAngle(plane.angle + plane.omega * (0.5 * dt)),
+    omega: plane.omega + k1.alphaAcc * (0.5 * dt),
+  };
+
+  const k2 = evaluatePlaneForces(mid, planets, controls, tuning);
+
+  plane.x += mid.vx * dt;
+  plane.y += mid.vy * dt;
+  plane.vx += k2.ax * dt;
+  plane.vy += k2.ay * dt;
+  plane.angle = wrapAngle(plane.angle + mid.omega * dt);
+  plane.omega += k2.alphaAcc * dt;
+
+  // Hard outer containment safety
+  const r = Math.hypot(plane.x, plane.y);
+  if (r > SYSTEM_CONFIG.arenaHardRadius) {
+    const nx = plane.x / r;
+    const ny = plane.y / r;
+    plane.x = nx * SYSTEM_CONFIG.arenaHardRadius;
+    plane.y = ny * SYSTEM_CONFIG.arenaHardRadius;
+    const vOut = plane.vx * nx + plane.vy * ny;
+    if (vOut > 0) {
+      plane.vx -= 1.3 * vOut * nx;
+      plane.vy -= 1.3 * vOut * ny;
+    }
+  }
+
+  return k2.telemetry;
+}
+
+/**
+ * Predict the plane's next ~1.4 seconds of flight path accounting for BOTH
+ * real-time 3-planet gravity (including moving Planet C!) and aerodynamics!
+ */
+function predictFlightPath(plane, planets, controls, tuning = {}, steps = 36, dt = 0.04) {
+  const simPlanets = planets.map((p) => ({
+    ...p,
+    wakeHistory: [],
+  }));
+  const simPlane = {
+    x: plane.x,
+    y: plane.y,
+    vx: plane.vx,
+    vy: plane.vy,
+    angle: plane.angle,
+    omega: plane.omega,
+    throttle: plane.throttle,
+    boost: plane.boost,
+    elevatorDeflect: plane.elevatorDeflect,
+    airbrakeDeploy: plane.airbrakeDeploy,
+    flightTime: plane.flightTime,
+  };
+
+  const pts = [{ x: simPlane.x, y: simPlane.y }];
+  let danger = false;
+
+  for (let i = 0; i < steps; i++) {
+    stepOrbitingPlanet(simPlanets, dt);
+    stepPlane(simPlane, simPlanets, controls, dt, tuning);
+    pts.push({ x: simPlane.x, y: simPlane.y });
+
+    for (let p = 0; p < simPlanets.length; p++) {
+      const pl = simPlanets[p];
+      if (Math.hypot(simPlane.x - pl.x, simPlane.y - pl.y) < pl.radius + 0.04) {
+        danger = true;
+        return { points: pts, danger };
+      }
+    }
+  }
+
+  return { points: pts, danger };
+}
+
+// ===== src/game/game-engine.js =====
+function createInitialPlane() {
+  return {
+    x: -1.85,
+    y: -0.92,
+    vx: 1.18,
+    vy: 0.42,
+    angle: Math.atan2(0.42, 1.18),
+    omega: 0,
+    throttle: 0.82,
+    boost: 1.0,
+    elevatorDeflect: 0,
+    airbrakeDeploy: 0,
+    flightTime: 0,
+    hull: 3,
+    maxHull: 3,
+    invulnTimer: 1.4,
+    grazeIntensity: 0,
+    inWake: false,
+    leftTrail: [],
+    rightTrail: [],
+    centerTrail: [],
+  };
+}
+
+function createAmbientMotes(count = 165) {
+  const motes = [];
+  let seed = 90210;
+  const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+  for (let i = 0; i < count; i++) {
+    motes.push({
+      x: (rand() * 2 - 1) * 3.6,
+      y: (rand() * 2 - 1) * 2.2,
+      vx: (rand() - 0.5) * 0.04,
+      vy: (rand() - 0.5) * 0.04,
+      size: 0.8 + rand() * 1.1,
+      alpha: 0.16 + rand() * 0.28,
+    });
+  }
+  return motes;
+}
+
+/**
+ * Core game state controller for AERO-8:
+ *  - Manages Arcade Run (timed chrono-gate chasing with combo & graze scoring)
+ *    and Free Flight mode (unbounded zero-G aerodynamic sandbox)
+ *  - Spawns dynamic gates (Saddle Crossing, Gravity Slingshot, Chaser Orbit)
+ *  - Drives particles (wingtip condensation, stall vortices, graze sparks, exhaust, air motes)
+ */
+class AeroGameEngine {
+  constructor() {
+    this.mode = 'arcade'; // 'arcade' | 'free'
+    this.phase = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
+    this.tuning = {
+      airDensity: 1.0,
+      gravityScale: 1.0,
+      showVectors: false,
+      showPredictor: true,
+      showContours: true,
+    };
+
+    this.bestScore = 0;
+    this.airMotes = createAmbientMotes(165);
+    this.reset('title');
+  }
+
+  reset(nextPhase = 'playing') {
+    this.planets = createPlanetSystem();
+    this.plane = createInitialPlane();
+    this.phase = nextPhase;
+
+    this.score = 0;
+    this.gatesCleared = 0;
+    this.combo = 1;
+    this.comboTimer = 0;
+    this.timeLeft = 60.0;
+    this.totalTime = 0;
+    this.grazeScoreBuffer = 0;
+    this.screenShake = 0;
+
+    this.particles = [];
+    this.floatingTexts = [];
+    this.ripples = [];
+    this.gateIndex = 0;
+    this.activeGate = null;
+    this.nextGate = null;
+    this.telemetry = null;
+    this.prediction = null;
+
+    // Pre-seed orbiting planet trail slightly backwards so Figure-8 track is visible on frame 1
+    this._seedFigure8Guide();
+    this._spawnNextGate(true);
+    this._spawnNextGate(false);
+  }
+
+  _seedFigure8Guide() {
+    // Compute one closed Figure-8 reference loop for subtle dotted orbital track rendering
+    const ghost = createPlanetSystem();
+    const pts = [];
+    const steps = 180;
+    const dt = (SYSTEM_CONFIG.orbitExactPeriod / SYSTEM_CONFIG.orbitTimeScale) / steps;
+    for (let i = 0; i <= steps; i++) {
+      pts.push({ x: ghost[2].x, y: ghost[2].y });
+      stepOrbitingPlanet(ghost, dt);
+    }
+    this.figure8Track = pts;
+  }
+
+  _buildGateSpec(seqIndex) {
+    // Cycle between exciting aerodynamic + gravitational gate archetypes
+    const kindIdx = seqIndex % 4;
+    const d = SYSTEM_CONFIG.fixedHalfSeparation;
+
+    if (kindIdx === 0) {
+      // Gravity Slingshot Gate curving around Planet B (Right)
+      const angle = (seqIndex * 1.15) % (Math.PI * 2);
+      const r = 0.62;
+      const x = d + Math.cos(angle) * r;
+      const y = Math.sin(angle) * r;
+      return {
+        kind: 'slingshot',
+        label: 'SLINGSHOT',
+        x,
+        y,
+        angle: angle + Math.PI / 2,
+        radius: 0.25,
+        followOrbiter: false,
+        pulse: 0,
+      };
+    }
+
+    if (kindIdx === 1) {
+      // Saddle Crossing Gate right near the Figure-8 intersection (watch out for Vesper!)
+      const jitterX = Math.sin(seqIndex * 2.1) * 0.22;
+      const jitterY = Math.cos(seqIndex * 1.7) * 0.24;
+      return {
+        kind: 'saddle',
+        label: 'SADDLE PASS',
+        x: jitterX,
+        y: jitterY,
+        angle: (seqIndex % 2 === 0 ? 0.65 : -0.65),
+        radius: 0.26,
+        followOrbiter: false,
+        pulse: 0,
+      };
+    }
+
+    if (kindIdx === 2) {
+      // Gravity Slingshot Gate curving around Planet A (Left)
+      const angle = ((seqIndex * 1.37) + 1.1) % (Math.PI * 2);
+      const r = 0.62;
+      const x = -d + Math.cos(angle) * r;
+      const y = Math.sin(angle) * r;
+      return {
+        kind: 'slingshot',
+        label: 'SLINGSHOT',
+        x,
+        y,
+        angle: angle + Math.PI / 2,
+        radius: 0.25,
+        followOrbiter: false,
+        pulse: 0,
+      };
+    }
+
+    // Dynamic Chaser Gate riding in the wake of the orbiting 3rd planet!
+    return {
+      kind: 'chaser',
+      label: 'WAKE GATE',
+      x: this.planets[2].x,
+      y: this.planets[2].y,
+      angle: 0,
+      radius: 0.27,
+      followOrbiter: true,
+      wakeOffset: 0.44,
+      pulse: 0,
+    };
+  }
+
+  _spawnNextGate(isPrimary) {
+    const spec = this._buildGateSpec(this.gateIndex++);
+    if (isPrimary) {
+      this.activeGate = spec;
+    } else {
+      this.nextGate = spec;
+    }
+  }
+
+  _updateGatePositions(dt) {
+    const orb = this.planets[2];
+    const orbSpeed = Math.hypot(orb.vx, orb.vy) || 1;
+    const backX = -orb.vx / orbSpeed;
+    const backY = -orb.vy / orbSpeed;
+
+    for (const gate of [this.activeGate, this.nextGate]) {
+      if (!gate) continue;
+      gate.pulse += dt * 3.2;
+      if (gate.followOrbiter) {
+        gate.x = orb.x + backX * gate.wakeOffset;
+        gate.y = orb.y + backY * gate.wakeOffset;
+        gate.angle = Math.atan2(orb.vy, orb.vx);
+      }
+    }
+  }
+
+  addFloatingText(x, y, text, color = '#F3C77C') {
+    this.floatingTexts.push({ x, y, text, color, life: 1.0 });
+  }
+
+  /**
+   * Advance the entire game world by `dt` seconds. Returns audio/UI event objects.
+   */
+  update(dt, controls) {
+    const events = [];
+    this.totalTime += dt;
+    this.screenShake = Math.max(0, this.screenShake - dt * 2.8);
+
+    // 1. Always step the orbiting 3rd planet smoothly (even on title screen for living attract mode!)
+    const subSteps = 4;
+    const subDt = dt / subSteps;
+
+    const effectiveControls =
+      this.phase === 'title'
+        ? this._computeAutopilotControls()
+        : controls;
+
+    let latestTel = this.telemetry;
+
+    if (this.phase !== 'paused' && this.phase !== 'gameover') {
+      for (let s = 0; s < subSteps; s++) {
+        stepOrbitingPlanet(this.planets, subDt);
+
+        if (this.phase === 'playing' || this.phase === 'title') {
+          latestTel = stepPlane(this.plane, this.planets, effectiveControls, subDt, this.tuning);
+        }
+      }
+
+      // Record orbiting planet trail & slipstream wake nodes
+      const orb = this.planets[2];
+      const lastTr = orb.trail[orb.trail.length - 1];
+      if (!lastTr || Math.hypot(orb.x - lastTr.x, orb.y - lastTr.y) > 0.025) {
+        orb.trail.push({ x: orb.x, y: orb.y });
+        if (orb.trail.length > orb.maxTrail) orb.trail.shift();
+      }
+      orb.wakeHistory.push({ x: orb.x, y: orb.y, vx: orb.vx, vy: orb.vy });
+      if (orb.wakeHistory.length > 42) orb.wakeHistory.shift();
+
+      this.telemetry = latestTel;
+      this._updateGatePositions(dt);
+      this._updateAirMotes(dt);
+      this._updatePlaneTrailsAndParticles(dt, latestTel);
+
+      if (this.phase === 'playing') {
+        this._handleGameplayRules(dt, latestTel, events);
+      }
+    }
+
+    // Update decaying effects & ripples
+    for (let i = this.particles.length - 1; i >= 0; i--) {
+      const p = this.particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= Math.pow(0.25, dt);
+      p.vy *= Math.pow(0.25, dt);
+      p.life -= p.decay * dt;
+      if (p.life <= 0) this.particles.splice(i, 1);
+    }
+
+    for (let i = this.floatingTexts.length - 1; i >= 0; i--) {
+      const f = this.floatingTexts[i];
+      f.y += dt * 0.22;
+      f.life -= dt * 0.85;
+      if (f.life <= 0) this.floatingTexts.splice(i, 1);
+    }
+
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const r = this.ripples[i];
+      r.radius += dt * 2.4;
+      r.amplitude *= Math.pow(0.22, dt);
+      if (r.amplitude < 0.015) this.ripples.splice(i, 1);
+    }
+
+    // Update live 1.4s predicted flight trajectory
+    if (this.tuning.showPredictor && (this.phase === 'playing' || this.phase === 'title')) {
+      this.prediction = predictFlightPath(this.plane, this.planets, effectiveControls, this.tuning, 32, 0.042);
+    } else {
+      this.prediction = null;
+    }
+
+    return events;
+  }
+
+  /**
+   * Gentle figure-8 autopilot during the Title attract screen so the plane visibly
+   * banks and weaves through real 3-planet gravity before the player hits LAUNCH.
+   */
+  _computeAutopilotControls() {
+    const p = this.plane;
+    const t = this.totalTime * 0.55;
+    const targetX = Math.sin(t) * 1.95;
+    const targetY = Math.sin(t * 2) * 0.78;
+    const desired = Math.atan2(targetY - p.y, targetX - p.x);
+    let diff = desired - p.angle;
+    while (diff > Math.PI) diff -= Math.PI * 2;
+    while (diff < -Math.PI) diff += Math.PI * 2;
+
+    return {
+      steer: Math.max(-0.85, Math.min(0.85, diff * 1.5)),
+      throttleUp: false,
+      airbrake: false,
+      boost: false,
+    };
+  }
+
+  _updateAirMotes(dt) {
+    const density = this.tuning.airDensity;
+    for (let i = 0; i < this.airMotes.length; i++) {
+      const m = this.airMotes[i];
+      const air = sampleAirfield(m.x, m.y, this.planets, density);
+      m.vx += (air.wx - m.vx) * Math.min(1, dt * 4);
+      m.vy += (air.wy - m.vy) * Math.min(1, dt * 4);
+      m.x += m.vx * dt;
+      m.y += m.vy * dt;
+
+      if (m.x < -3.7) m.x += 7.4;
+      if (m.x > 3.7) m.x -= 7.4;
+      if (m.y < -2.3) m.y += 4.6;
+      if (m.y > 2.3) m.y -= 4.6;
+    }
+  }
+
+  _updatePlaneTrailsAndParticles(dt, tel) {
+    const pl = this.plane;
+    const cos = Math.cos(pl.angle);
+    const sin = Math.sin(pl.angle);
+    const span = 0.055;
+    const tailOffset = -0.04;
+
+    const lx = pl.x + cos * tailOffset - sin * span;
+    const ly = pl.y + sin * tailOffset + cos * span;
+    const rx = pl.x + cos * tailOffset + sin * span;
+    const ry = pl.y + sin * tailOffset - cos * span;
+
+    const highG = tel && (Math.abs(tel.alphaDeg) > 10 || tel.boostActive) && tel.airspeed > 0.6;
+    const alphaCond = highG ? Math.min(0.85, (Math.abs(tel.alphaDeg) / 24) * 0.75 + (tel.boostActive ? 0.35 : 0)) : 0.14;
+
+    pl.leftTrail.push({ x: lx, y: ly, a: alphaCond, stalled: Boolean(tel && tel.stalled) });
+    pl.rightTrail.push({ x: rx, y: ry, a: alphaCond, stalled: Boolean(tel && tel.stalled) });
+    if (pl.leftTrail.length > 52) pl.leftTrail.shift();
+    if (pl.rightTrail.length > 52) pl.rightTrail.shift();
+
+    // Exhaust plume particles
+    if (tel && (pl.throttle > 0.25 || tel.boostActive)) {
+      const rate = tel.boostActive ? 2 : 1;
+      for (let k = 0; k < rate; k++) {
+        if (this.particles.length > 260) break;
+        const spread = (Math.random() - 0.5) * 0.24;
+        const sp = tel.boostActive ? 1.45 : 0.65;
+        this.particles.push({
+          x: pl.x - cos * 0.055,
+          y: pl.y - sin * 0.055,
+          vx: pl.vx - (cos + spread * -sin) * sp,
+          vy: pl.vy - (sin + spread * cos) * sp,
+          size: tel.boostActive ? 2.4 : 1.5,
+          color: tel.boostActive ? '#FFF1C8' : '#E2A862',
+          life: 1,
+          decay: tel.boostActive ? 3.8 : 2.9,
+        });
+      }
+    }
+
+    // Stall turbulent vortex puffs off wingtips
+    if (tel && tel.stalled && Math.random() < 0.55 && this.particles.length < 260) {
+      const side = Math.random() < 0.5 ? 1 : -1;
+      this.particles.push({
+        x: side > 0 ? lx : rx,
+        y: side > 0 ? ly : ry,
+        vx: (Math.random() - 0.5) * 0.32,
+        vy: (Math.random() - 0.5) * 0.32,
+        size: 2.2 + Math.random() * 1.4,
+        color: '#E57A66',
+        life: 0.9,
+        decay: 2.1,
+      });
+    }
+  }
+
+  _handleGameplayRules(dt, tel, events) {
+    const pl = this.plane;
+    pl.invulnTimer = Math.max(0, pl.invulnTimer - dt);
+
+    // Countdown timer in Arcade mode
+    if (this.mode === 'arcade') {
+      this.timeLeft = Math.max(0, this.timeLeft - dt);
+      if (this.timeLeft <= 0) {
+        this.phase = 'gameover';
+        this.bestScore = Math.max(this.bestScore, Math.round(this.score));
+        events.push({ kind: 'gameover', reason: 'TIME EXPIRED' });
+        return;
+      }
+    }
+
+    // Combo decay timer
+    if (this.combo > 1) {
+      this.comboTimer -= dt;
+      if (this.comboTimer <= 0) {
+        this.combo = 1;
+      }
+    }
+
+    // 1. Check planet atmosphere GRAZE bonus & solid crust COLLISION
+    let maxGraze = 0;
+    for (let i = 0; i < this.planets.length; i++) {
+      const p = this.planets[i];
+      const dx = pl.x - p.x;
+      const dy = pl.y - p.y;
+      const dist = Math.hypot(dx, dy);
+
+      // Solid surface impact
+      if (dist < p.radius + 0.036) {
+        if (pl.invulnTimer <= 0) {
+          this.screenShake = 1.0;
+          this.ripples.push({ x: pl.x, y: pl.y, radius: 0.06, amplitude: 1.35 });
+          this._spawnCrashSparks(pl.x, pl.y, p.color);
+          events.push({ kind: 'crash', planet: p.name });
+
+          if (this.mode === 'arcade') {
+            pl.hull -= 1;
+            this.combo = 1;
+            if (pl.hull <= 0) {
+              this.phase = 'gameover';
+              this.bestScore = Math.max(this.bestScore, Math.round(this.score));
+              events.push({ kind: 'gameover', reason: `IMPACT ON ${p.name.toUpperCase()}` });
+              return;
+            }
+          }
+
+          // Elastic bounce-out recovery with brief invulnerability
+          const nx = dx / (dist || 1);
+          const ny = dy / (dist || 1);
+          pl.x = p.x + nx * (p.radius + 0.09);
+          pl.y = p.y + ny * (p.radius + 0.09);
+          pl.vx = nx * 1.15 + -ny * 0.45;
+          pl.vy = ny * 1.15 + nx * 0.45;
+          pl.angle = Math.atan2(pl.vy, pl.vx);
+          pl.omega = 0;
+          pl.invulnTimer = 1.8;
+          this.addFloatingText(pl.x, pl.y, this.mode === 'arcade' ? 'HULL HIT!' : 'BOUNCE', '#E26D60');
+        }
+      } else if (dist < p.atmoRadius) {
+        // Thrilling upper-atmosphere GRAZE! Recharges boost and awards score
+        const prox = 1 - (dist - p.radius) / Math.max(0.05, p.atmoRadius - p.radius);
+        maxGraze = Math.max(maxGraze, prox);
+        pl.boost = Math.min(1, pl.boost + dt * 0.34 * prox);
+        const pts = dt * 65 * prox * this.combo;
+        this.score += pts;
+        this.grazeScoreBuffer += pts;
+
+        if (Math.random() < 0.45 && this.particles.length < 260) {
+          this.particles.push({
+            x: pl.x + (Math.random() - 0.5) * 0.05,
+            y: pl.y + (Math.random() - 0.5) * 0.05,
+            vx: -pl.vx * 0.3 + (Math.random() - 0.5) * 0.25,
+            vy: -pl.vy * 0.3 + (Math.random() - 0.5) * 0.25,
+            size: 1.7,
+            color: p.atmoColor,
+            life: 0.9,
+            decay: 3.0,
+          });
+        }
+      }
+    }
+
+    pl.grazeIntensity = maxGraze;
+    if (this.grazeScoreBuffer >= 35) {
+      this.addFloatingText(pl.x, pl.y + 0.12, `GRAZE +${Math.round(this.grazeScoreBuffer)}`, '#F4C97E');
+      this.grazeScoreBuffer = 0;
+      events.push({ kind: 'graze' });
+    }
+
+    // Wake ride bonus behind orbiting Planet C
+    pl.inWake = Boolean(tel && tel.wakeStrength > 0.25);
+    if (pl.inWake) {
+      this.score += dt * 45 * this.combo;
+      pl.boost = Math.min(1, pl.boost + dt * 0.22);
+    }
+
+    // 2. Check active Chrono-Gate capture!
+    if (this.activeGate) {
+      const g = this.activeGate;
+      const dGate = Math.hypot(pl.x - g.x, pl.y - g.y);
+      if (dGate < g.radius) {
+        const speedBonus = tel ? Math.round(tel.airspeed * 60) : 0;
+        const kindBonus = g.kind === 'chaser' ? 220 : g.kind === 'saddle' ? 180 : 140;
+        const gained = (kindBonus + speedBonus) * this.combo;
+        this.score += gained;
+        this.bestScore = Math.max(this.bestScore, Math.round(this.score));
+        this.gatesCleared += 1;
+        this.combo = Math.min(8, this.combo + 1);
+        this.comboTimer = 9.5;
+
+        const timeBonus = Math.max(3.2, 6.2 - this.gatesCleared * 0.14);
+        if (this.mode === 'arcade') {
+          this.timeLeft = Math.min(90, this.timeLeft + timeBonus);
+        }
+        pl.boost = Math.min(1, pl.boost + 0.35);
+
+        this.ripples.push({ x: g.x, y: g.y, radius: 0.08, amplitude: 0.9 });
+        this._spawnGateSparks(g.x, g.y);
+        const bonusLabel = this.mode === 'arcade' ? `+${gained}  +${timeBonus.toFixed(1)}s` : `+${gained}`;
+        this.addFloatingText(g.x, g.y + 0.14, bonusLabel, '#7EC4B5');
+        events.push({ kind: 'gate', combo: this.combo, gained });
+
+        this.activeGate = this.nextGate;
+        this._spawnNextGate(false);
+      }
+    }
+  }
+
+  _spawnGateSparks(x, y) {
+    for (let k = 0; k < 22; k++) {
+      if (this.particles.length > 260) break;
+      const a = (k / 22) * Math.PI * 2 + Math.random() * 0.2;
+      const sp = 0.45 + Math.random() * 0.85;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        size: 1.8,
+        color: '#88D4C4',
+        life: 1,
+        decay: 2.0,
+      });
+    }
+  }
+
+  _spawnCrashSparks(x, y, col) {
+    for (let k = 0; k < 34; k++) {
+      if (this.particles.length > 280) break;
+      const a = Math.random() * Math.PI * 2;
+      const sp = 0.4 + Math.random() * 1.4;
+      this.particles.push({
+        x,
+        y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        size: 2.1,
+        color: k % 2 === 0 ? '#F4C97E' : col,
+        life: 1,
+        decay: 1.6,
+      });
+    }
+  }
+}
+
+// ===== src/render/spacetime-gl.js =====
+/**
+ * WebGL2 Analytical Spacetime Metric, Iso-Potential Contours,
+ * Gravitational Wave Strain & Schwarzschild Starfield Lensing Renderer.
+ *
+ * Includes a graceful Canvas2D fallback if WebGL2 context creation fails.
+ */
+
+const MAX_BODIES = 24;
+const MAX_RIPPLES = 6;
+
+const VERT_SRC = `#version 300 es
+precision highp float;
+const vec2 POS[3] = vec2[3](
+  vec2(-1.0, -1.0),
+  vec2( 3.0, -1.0),
+  vec2(-1.0,  3.0)
+);
+out vec2 vUv;
+void main() {
+  vec2 p = POS[gl_VertexID];
+  vUv = p * 0.5 + 0.5;
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+`;
+
+const FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2 uResolution;
+uniform vec2 uCamPos;
+uniform float uZoom;        // half-height in world units
+uniform float uRotAngle;    // co-rotating frame angle (radians)
+uniform vec2 uBarycenter;
+uniform float uCoRotOmega;  // angular speed for Roche effective potential (0 when inertial)
+uniform float uTime;
+uniform float uTheme;       // 0.0 = Dark Observatory, 1.0 = Archival Light
+uniform float uShowField;   // 0.0..1.0 field/contour visibility
+
+uniform int uBodyCount;
+uniform vec4 uBodies[${MAX_BODIES}]; // xy = pos, z = mass, w = type (0 planet, 1 star, 2 singularity)
+
+// Quadrupole gravitational wave source: xy = center, z = phase, w = strain amplitude
+uniform vec4 uGwSource;
+// Merger ringdown ripples: xy = center, z = radius, w = amplitude
+uniform vec4 uRipples[${MAX_RIPPLES}];
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(234.34, 435.345));
+  p += dot(p, p + 34.23);
+  return fract(p.x * p.y);
+}
+
+// Multi-layer crisp procedural starfield with temperature tinting
+vec3 sampleStarfield(vec2 p) {
+  vec3 acc = vec3(0.0);
+  // Layer 1: sparse brighter field stars
+  vec2 g1 = p * 10.5;
+  vec2 id1 = floor(g1);
+  vec2 f1 = fract(g1) - 0.5;
+  float h1 = hash21(id1);
+  if (h1 > 0.87) {
+    vec2 jitter = vec2(hash21(id1 + 19.3), hash21(id1 + 71.7)) - 0.5;
+    float d = length(f1 - jitter * 0.62);
+    float bright = smoothstep(0.075, 0.008, d) * pow((h1 - 0.87) / 0.13, 1.4);
+    float tint = hash21(id1 + 4.1);
+    vec3 col = mix(vec3(0.97, 0.86, 0.72), vec3(0.80, 0.89, 0.98), tint);
+    acc += col * bright * 0.78;
+  }
+
+  // Layer 2: finer distant dust stars
+  vec2 g2 = p * 23.0 + 17.4;
+  vec2 id2 = floor(g2);
+  vec2 f2 = fract(g2) - 0.5;
+  float h2 = hash21(id2);
+  if (h2 > 0.84) {
+    vec2 jitter = vec2(hash21(id2 + 3.1), hash21(id2 + 11.9)) - 0.5;
+    float d = length(f2 - jitter * 0.65);
+    float bright = smoothstep(0.068, 0.006, d) * ((h2 - 0.84) / 0.16);
+    acc += vec3(0.84, 0.83, 0.80) * bright * 0.34;
+  }
+
+  return acc;
+}
+
+void main() {
+  float aspect = uResolution.x / max(1.0, uResolution.y);
+  vec2 ndc = vUv * 2.0 - 1.0;
+  vec2 screenWorld = vec2(ndc.x * aspect, ndc.y) * uZoom;
+
+  // Inverse rotate screen coordinates into inertial world coordinates
+  float ca = cos(uRotAngle);
+  float sa = sin(uRotAngle);
+  vec2 rotated = vec2(
+    screenWorld.x * ca - screenWorld.y * sa,
+    screenWorld.x * sa + screenWorld.y * ca
+  );
+  vec2 w = rotated + uCamPos;
+
+  // Evaluate exact Newtonian potential, gradient, and Schwarzschild lensing deflection
+  float phi = 0.0;
+  vec2 gradPhi = vec2(0.0);
+  vec2 lensDefl = vec2(0.0);
+  float einsteinGlow = 0.0;
+
+  for (int i = 0; i < ${MAX_BODIES}; i++) {
+    if (i >= uBodyCount) break;
+    vec4 b = uBodies[i];
+    vec2 d = w - b.xy;
+    float r2 = dot(d, d);
+    float soft = (b.w > 1.5) ? 0.005 : 0.012;
+    float invR = inversesqrt(r2 + soft);
+    float m = b.z;
+
+    phi += m * invR;
+    gradPhi += -m * d * (invR * invR * invR);
+
+    // Gravitational lensing deflection (pronounced for singularities, subtle for stars)
+    if (b.w > 0.5) {
+      float lensStrength = (b.w > 1.5) ? 0.032 : 0.0045;
+      float rs2 = (b.w > 1.5) ? 0.0032 : 0.008;
+      lensDefl += -lensStrength * m * d / (r2 + rs2);
+
+      if (b.w > 1.5) {
+        float r = sqrt(r2);
+        float re = 0.092 * sqrt(max(0.25, m));
+        float ring = exp(-pow((r - re) / 0.018, 2.0));
+        einsteinGlow += ring * 0.55;
+      }
+    }
+  }
+
+  // Co-rotating Roche / Jacobi centrifugal potential term reveals exact L1-L5 saddle & hill lobes
+  float rocheTerm = 0.0;
+  vec2 rocheGrad = vec2(0.0);
+  if (abs(uCoRotOmega) > 1e-4) {
+    vec2 rel = w - uBarycenter;
+    float w2 = uCoRotOmega * uCoRotOmega;
+    rocheTerm = 0.5 * w2 * dot(rel, rel);
+    rocheGrad = w2 * rel;
+  }
+
+  // Quadrupole gravitational wave strain (binary inspiral)
+  float gwWave = 0.0;
+  if (uGwSource.w > 0.002) {
+    vec2 gd = w - uGwSource.xy;
+    float gr = length(gd);
+    float theta = atan(gd.y, gd.x);
+    float k = 6.2;
+    float env = smoothstep(0.18, 0.55, gr) * exp(-gr * 0.18);
+    gwWave = sin(2.0 * theta - gr * k + 2.0 * uGwSource.z) * env * uGwSource.w * 0.16;
+  }
+
+  // Expanding merger ringdown ripples
+  float ringWave = 0.0;
+  for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+    vec4 rp = uRipples[i];
+    if (rp.w <= 0.001) continue;
+    float dist = length(w - rp.xy);
+    float delta = dist - rp.z;
+    float packet = exp(-delta * delta * 38.0) * cos(delta * 26.0);
+    ringWave += packet * rp.w * 0.22;
+  }
+
+  float effectivePhi = phi + rocheTerm;
+  // Compress dynamic range logarithmically so contours read cleanly across 3+ orders of magnitude
+  float contourField = log(1.0 + effectivePhi * 1.18) * 4.4 + gwWave * 3.8 + ringWave * 4.2;
+
+  // Screen-space analytical anti-aliased iso-potential contour lines
+  float fw = max(fwidth(contourField), 1e-4);
+  float minorDist = abs(fract(contourField - 0.5) - 0.5) / fw;
+  float minorLine = 1.0 - smoothstep(0.55, 1.45, minorDist);
+
+  float majorField = contourField * 0.25;
+  float majorFw = max(fwidth(majorField), 1e-4);
+  float majorDist = abs(fract(majorField - 0.5) - 0.5) / majorFw;
+  float majorLine = 1.0 - smoothstep(0.6, 1.55, majorDist);
+
+  // Subtle topographic hill-shading of the spacetime relief
+  vec2 totalGrad = gradPhi + rocheGrad * 0.35;
+  vec3 normal = normalize(vec3(-totalGrad * 0.09, 1.0));
+  vec3 lightDir = normalize(vec3(-0.55, 0.65, 0.82));
+  float shade = dot(normal, lightDir);
+  float wellDepth = clamp(log(1.0 + phi * 0.55) * 0.38, 0.0, 1.0);
+
+  // Subtle vignette & fine paper/film micro-grain
+  float vig = 1.0 - smoothstep(0.55, 1.55, length(ndc * vec2(0.85, 0.95)));
+  float grain = (hash21(gl_FragCoord.xy) - 0.5) * 0.022;
+
+  // --- DARK OBSERVATORY PALETTE (Warm Obsidian, Slate, Antique Bronze) ---
+  vec3 darkBase = vec3(0.043, 0.047, 0.058);       // #0B0C0F warm obsidian
+  vec3 darkWell = vec3(0.115, 0.095, 0.076);       // warm bronze-umber gravity trough
+  vec3 darkCol = mix(darkBase, darkWell, wellDepth * 0.72 * uShowField);
+  darkCol += (shade - 0.75) * 0.065 * uShowField;
+
+  // Gravitational wave strain subtle bronze/ivory sheen
+  darkCol += vec3(0.92, 0.74, 0.48) * max(0.0, gwWave + ringWave) * 0.28 * uShowField;
+  darkCol -= vec3(0.04, 0.05, 0.06) * max(0.0, -(gwWave + ringWave)) * 0.35 * uShowField;
+
+  // Lensed procedural starfield behind spacetime contours
+  vec3 stars = sampleStarfield(w * 0.65 + lensDefl * 1.45);
+  darkCol += stars * (0.85 - 0.25 * wellDepth);
+  darkCol += vec3(0.98, 0.87, 0.68) * einsteinGlow * 0.32;
+
+  // Crisp bronze-stone contour lines
+  vec3 darkMinorCol = mix(vec3(0.28, 0.27, 0.25), vec3(0.62, 0.46, 0.30), wellDepth);
+  vec3 darkMajorCol = mix(vec3(0.42, 0.39, 0.35), vec3(0.82, 0.62, 0.38), wellDepth);
+  darkCol = mix(darkCol, darkMinorCol, minorLine * 0.26 * uShowField);
+  darkCol = mix(darkCol, darkMajorCol, majorLine * 0.42 * uShowField);
+  darkCol *= 0.86 + 0.14 * vig;
+  darkCol += grain;
+
+  // --- ARCHIVAL LIGHT PALETTE (Warm Parchment, Copperplate Ink, Terracotta) ---
+  vec3 lightBase = vec3(0.955, 0.941, 0.912);      // #F4F0E8 archival rag paper
+  vec3 lightWell = vec3(0.892, 0.858, 0.806);      // recessed warm parchment shade
+  vec3 lightCol = mix(lightBase, lightWell, wellDepth * 0.78 * uShowField);
+  lightCol += (shade - 0.75) * 0.06 * uShowField;
+
+  // GW strain subtle terracotta/slate wash
+  lightCol -= vec3(0.16, 0.10, 0.06) * max(0.0, gwWave + ringWave) * 0.32 * uShowField;
+  lightCol += vec3(0.03, 0.03, 0.02) * max(0.0, -(gwWave + ringWave)) * 0.25 * uShowField;
+
+  // Engraved copperplate ink contours
+  vec3 lightMinorCol = mix(vec3(0.62, 0.59, 0.54), vec3(0.54, 0.36, 0.25), wellDepth);
+  vec3 lightMajorCol = mix(vec3(0.36, 0.34, 0.31), vec3(0.58, 0.29, 0.18), wellDepth);
+  lightCol = mix(lightCol, lightMinorCol, minorLine * 0.30 * uShowField);
+  lightCol = mix(lightCol, lightMajorCol, majorLine * 0.46 * uShowField);
+  lightCol -= vec3(0.025, 0.022, 0.018) * (1.0 - vig);
+  lightCol += grain * 0.75;
+
+  vec3 col = mix(darkCol, lightCol, uTheme);
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+class SpacetimeRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.gl = null;
+    this.ctx2d = null;
+    this.program = null;
+    this.uniforms = {};
+    this.bodyArray = new Float32Array(MAX_BODIES * 4);
+    this.rippleArray = new Float32Array(MAX_RIPPLES * 4);
+    this.isWebGL = false;
+
+    this._init();
+  }
+
+  _init() {
+    try {
+      const gl = this.canvas.getContext('webgl2', {
+        antialias: false,
+        alpha: false,
+        depth: false,
+        stencil: false,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: false,
+      });
+      if (!gl) {
+        this._initFallback();
+        return;
+      }
+
+      const vs = this._compile(gl, gl.VERTEX_SHADER, VERT_SRC);
+      const fs = this._compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(prog) || 'WebGL2 link failed');
+      }
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+
+      this.gl = gl;
+      this.program = prog;
+      this.isWebGL = true;
+
+      const names = [
+        'uResolution',
+        'uCamPos',
+        'uZoom',
+        'uRotAngle',
+        'uBarycenter',
+        'uCoRotOmega',
+        'uTime',
+        'uTheme',
+        'uShowField',
+        'uBodyCount',
+        'uBodies',
+        'uGwSource',
+        'uRipples',
+      ];
+      for (const n of names) {
+        this.uniforms[n] = gl.getUniformLocation(prog, n);
+      }
+    } catch (_err) {
+      this._initFallback();
+    }
+  }
+
+  _compile(gl, type, src) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, src);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(shader);
+      gl.deleteShader(shader);
+      throw new Error(`Shader error: ${log}`);
+    }
+    return shader;
+  }
+
+  _initFallback() {
+    this.isWebGL = false;
+    this.ctx2d = this.canvas.getContext('2d');
+  }
+
+  resize(width, height, dpr) {
+    // Cap spacetime shader DPR at 1.5 for rock-solid 60fps even on 4K displays or SwiftShader
+    const glScale = Math.min(dpr, 1.5);
+    const w = Math.max(1, Math.floor(width * glScale));
+    const h = Math.max(1, Math.floor(height * glScale));
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    if (this.gl) {
+      this.gl.viewport(0, 0, w, h);
+    }
+  }
+
+  render(state) {
+    if (!this.isWebGL) {
+      this._renderFallback(state);
+      return;
+    }
+
+    const gl = this.gl;
+    const u = this.uniforms;
+    const {
+      bodies,
+      camera,
+      barycenter,
+      coRotate,
+      coRotOmega,
+      time,
+      isLight,
+      showField,
+      gwSource,
+      ripples,
+    } = state;
+
+    gl.useProgram(this.program);
+
+    gl.uniform2f(u.uResolution, this.canvas.width, this.canvas.height);
+    gl.uniform2f(u.uCamPos, camera.x, camera.y);
+    gl.uniform1f(u.uZoom, camera.zoom);
+    gl.uniform1f(u.uRotAngle, camera.rotAngle);
+    gl.uniform2f(u.uBarycenter, barycenter.x, barycenter.y);
+    gl.uniform1f(u.uCoRotOmega, coRotate ? coRotOmega : 0);
+    gl.uniform1f(u.uTime, time);
+    gl.uniform1f(u.uTheme, isLight ? 1.0 : 0.0);
+    gl.uniform1f(u.uShowField, showField ? 1.0 : 0.0);
+
+    // Sort by mass descending so the most gravitating bodies always get GPU contour slots
+    const sorted = bodies.slice().sort((a, b) => b.mass - a.mass);
+    const count = Math.min(sorted.length, MAX_BODIES);
+    for (let i = 0; i < count; i++) {
+      const b = sorted[i];
+      const base = i * 4;
+      this.bodyArray[base] = b.x;
+      this.bodyArray[base + 1] = b.y;
+      this.bodyArray[base + 2] = b.mass;
+      this.bodyArray[base + 3] = b.isCompact ? 2.0 : b.isStar ? 1.0 : 0.0;
+    }
+
+    gl.uniform1i(u.uBodyCount, count);
+    gl.uniform4fv(u.uBodies, this.bodyArray);
+
+    if (gwSource) {
+      gl.uniform4f(u.uGwSource, gwSource.cx, gwSource.cy, gwSource.phase, gwSource.strainAmp);
+    } else {
+      gl.uniform4f(u.uGwSource, 0, 0, 0, 0);
+    }
+
+    this.rippleArray.fill(0);
+    if (ripples) {
+      const rc = Math.min(ripples.length, MAX_RIPPLES);
+      for (let i = 0; i < rc; i++) {
+        const rp = ripples[i];
+        const base = i * 4;
+        this.rippleArray[base] = rp.x;
+        this.rippleArray[base + 1] = rp.y;
+        this.rippleArray[base + 2] = rp.radius;
+        this.rippleArray[base + 3] = rp.amplitude;
+      }
+    }
+    gl.uniform4fv(u.uRipples, this.rippleArray);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  _renderFallback(state) {
+    const ctx = this.ctx2d;
+    if (!ctx) return;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    ctx.fillStyle = state.isLight ? '#F4F0E8' : '#0B0C0F';
+    ctx.fillRect(0, 0, w, h);
+
+    if (!state.showField) return;
+
+    // Minimalist concentric potential rings fallback when WebGL2 is unavailable
+    const { bodies, camera, isLight } = state;
+    const scale = h / (2 * camera.zoom);
+    const ca = Math.cos(-camera.rotAngle);
+    const sa = Math.sin(-camera.rotAngle);
+
+    ctx.save();
+    ctx.strokeStyle = isLight ? 'rgba(92, 62, 42, 0.14)' : 'rgba(180, 140, 92, 0.14)';
+    ctx.lineWidth = 1;
+    for (const b of bodies) {
+      if (b.mass < 0.02) continue;
+      const dx = b.x - camera.x;
+      const dy = b.y - camera.y;
+      const sx = w * 0.5 + (dx * ca - dy * sa) * scale;
+      const sy = h * 0.5 - (dx * sa + dy * ca) * scale;
+      for (let k = 1; k <= 5; k++) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, k * Math.sqrt(b.mass) * 0.22 * scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// ===== src/game/game-renderer.js =====
+/**
+ * HiDPI 2D Game World & Avionics Overlay Renderer for AERO-8.
+ *
+ * Renders ambient universal air motes, Figure-8 orbital guide, planet atmospheric
+ * graze shells, slipstream eddies, chrono-gates, predicted aero+gravity trajectory,
+ * swept-wing aerobatic aircraft with live elevator/airbrake surfaces, wingtip vortices,
+ * and optional real-time Lift / Drag / Thrust / Gravity force vectors.
+ */
+
+function hexToRgb(hex) {
+  const n = parseInt(hex.replace('#', ''), 16);
+  return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+}
+
+function rgba(hex, a) {
+  const { r, g, b } = hexToRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${a})`;
+}
+class AeroGameRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.width = 1;
+    this.height = 1;
+    this.dpr = 1;
+  }
+
+  resize(width, height, dpr) {
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    this.dpr = Math.min(dpr, 2);
+    const w = Math.floor(this.width * this.dpr);
+    const h = Math.floor(this.height * this.dpr);
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+  }
+
+  worldToScreen(wx, wy, camera) {
+    const scale = this.height / (2 * camera.zoom);
+    return {
+      x: this.width * 0.5 + (wx - camera.x) * scale,
+      y: this.height * 0.5 - (wy - camera.y) * scale,
+      scale,
+    };
+  }
+
+  render(game, camera, isLight) {
+    const ctx = this.ctx;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.width, this.height);
+
+    const scale = this.height / (2 * camera.zoom);
+
+    // 1. Universal atmospheric air motes (shows air everywhere + moving slipstream!)
+    this._drawAirMotes(ctx, game.airMotes, game.tuning.airDensity, camera, isLight);
+
+    // 2. Subtle reference Figure-8 track & orbiting planet wake
+    this._drawFigure8Guide(ctx, game.figure8Track, game.planets[2], camera, isLight);
+
+    // 3. Soft arena boundary ring
+    this._drawArenaBoundary(ctx, camera, scale, isLight);
+
+    // 4. Next & Active Chrono-Gates
+    if (game.nextGate) {
+      this._drawGate(ctx, game.nextGate, false, camera, scale, isLight, game.activeGate);
+    }
+    if (game.activeGate) {
+      this._drawGate(ctx, game.activeGate, true, camera, scale, isLight, null);
+    }
+
+    // 5. Planets & atmospheric graze shells
+    for (let i = 0; i < game.planets.length; i++) {
+      this._drawPlanet(ctx, game.planets[i], camera, scale, isLight, game.totalTime);
+    }
+
+    // 6. Live aerodynamic + gravitational predicted path
+    if (game.prediction && game.prediction.points.length > 1) {
+      this._drawPrediction(ctx, game.prediction, camera, isLight);
+    }
+
+    // 7. Wingtip condensation trails & particles
+    this._drawWingTrails(ctx, game.plane, camera, isLight);
+    this._drawParticles(ctx, game.particles, camera, isLight);
+
+    // 8. Zero-G Aerobatic Plane
+    this._drawPlane(ctx, game.plane, game.telemetry, camera, scale, isLight, game.totalTime);
+
+    // 9. Optional real-time physics force vectors (Lift / Drag / Thrust / Gravity)
+    if (game.tuning.showVectors && game.telemetry) {
+      this._drawForceVectors(ctx, game.plane, game.telemetry, camera, isLight);
+    }
+
+    // 10. Floating score & status popups
+    this._drawFloatingTexts(ctx, game.floatingTexts, camera, isLight);
+
+    // 11. Subtle off-screen gate compass chevron if active gate is near/outside viewport
+    if (game.activeGate && game.phase === 'playing') {
+      this._drawGateCompass(ctx, game.activeGate, camera, isLight);
+    }
+  }
+
+  _drawAirMotes(ctx, motes, density, camera, isLight) {
+    const densBoost = Math.min(1.6, 0.45 + density * 0.6);
+    ctx.save();
+    for (let i = 0; i < motes.length; i++) {
+      const m = motes[i];
+      const sp = this.worldToScreen(m.x, m.y, camera);
+      if (sp.x < -10 || sp.x > this.width + 10 || sp.y < -10 || sp.y > this.height + 10) continue;
+
+      const speed = Math.hypot(m.vx, m.vy);
+      const alpha = Math.min(0.75, m.alpha * densBoost);
+      ctx.strokeStyle = isLight ? `rgba(76, 66, 54, ${alpha * 0.75})` : `rgba(218, 210, 196, ${alpha})`;
+      ctx.fillStyle = ctx.strokeStyle;
+
+      if (speed > 0.09) {
+        const len = Math.min(14, speed * 20);
+        const ux = m.vx / speed;
+        const uy = -m.vy / speed;
+        ctx.lineWidth = Math.max(0.8, m.size * 0.75);
+        ctx.beginPath();
+        ctx.moveTo(sp.x - ux * len, sp.y - uy * len);
+        ctx.lineTo(sp.x, sp.y);
+        ctx.stroke();
+      } else {
+        ctx.beginPath();
+        ctx.arc(sp.x, sp.y, m.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawFigure8Guide(ctx, track, orbiter, camera, isLight) {
+    ctx.save();
+    // Faint architectural dotted lemniscate track
+    if (track && track.length > 2) {
+      ctx.strokeStyle = isLight ? 'rgba(130, 82, 54, 0.22)' : 'rgba(226, 174, 128, 0.14)';
+      ctx.setLineDash([3, 7]);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      for (let i = 0; i < track.length; i++) {
+        const sp = this.worldToScreen(track[i].x, track[i].y, camera);
+        if (i === 0) ctx.moveTo(sp.x, sp.y);
+        else ctx.lineTo(sp.x, sp.y);
+      }
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    // Glowing luminous wake ribbon behind the moving 3rd planet
+    if (orbiter && orbiter.trail.length > 2) {
+      const tr = orbiter.trail;
+      const chunks = 8;
+      const step = Math.max(1, Math.floor((tr.length - 1) / chunks));
+      ctx.lineCap = 'round';
+      for (let c = 0; c < chunks; c++) {
+        const s0 = c * step;
+        if (s0 >= tr.length - 1) break;
+        const s1 = c === chunks - 1 ? tr.length - 1 : Math.min(tr.length - 1, (c + 1) * step);
+        const f = (c + 1) / chunks;
+        ctx.beginPath();
+        for (let k = s0; k <= s1; k++) {
+          const sp = this.worldToScreen(tr[k].x, tr[k].y, camera);
+          if (k === s0) ctx.moveTo(sp.x, sp.y);
+          else ctx.lineTo(sp.x, sp.y);
+        }
+        ctx.strokeStyle = rgba(orbiter.atmoColor, (isLight ? 0.35 : 0.42) * f * f);
+        ctx.lineWidth = 1 + f * 3.2;
+        ctx.stroke();
+      }
+    }
+
+    // Translucent slipstream wake band immediately behind Planet C
+    if (orbiter && orbiter.wakeHistory && orbiter.wakeHistory.length > 6) {
+      const wh = orbiter.wakeHistory;
+      ctx.strokeStyle = isLight ? 'rgba(176, 90, 62, 0.14)' : 'rgba(242, 169, 140, 0.14)';
+      ctx.lineWidth = 14;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      const startIdx = Math.max(0, wh.length - 20);
+      for (let i = startIdx; i < wh.length; i++) {
+        const sp = this.worldToScreen(wh[i].x, wh[i].y, camera);
+        if (i === startIdx) ctx.moveTo(sp.x, sp.y);
+        else ctx.lineTo(sp.x, sp.y);
+      }
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  _drawArenaBoundary(ctx, camera, scale, isLight) {
+    const c = this.worldToScreen(0, 0, camera);
+    const r = 3.55 * scale;
+    ctx.save();
+    ctx.strokeStyle = isLight ? 'rgba(92, 74, 56, 0.18)' : 'rgba(220, 192, 150, 0.12)';
+    ctx.setLineDash([6, 10]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(c.x, c.y, r, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawPlanet(ctx, p, camera, scale, isLight, time) {
+    const sp = this.worldToScreen(p.x, p.y, camera);
+    const r = p.radius * scale;
+    const ra = p.atmoRadius * scale;
+
+    ctx.save();
+
+    // 1. Thick atmospheric graze envelope
+    const atmoGrad = ctx.createRadialGradient(sp.x, sp.y, r * 0.85, sp.x, sp.y, ra);
+    atmoGrad.addColorStop(0, rgba(p.atmoColor, isLight ? 0.34 : 0.36));
+    atmoGrad.addColorStop(0.55, rgba(p.atmoColor, isLight ? 0.14 : 0.14));
+    atmoGrad.addColorStop(1, rgba(p.atmoColor, 0));
+    ctx.fillStyle = atmoGrad;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, ra, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Delicate dashed atmospheric graze boundary
+    ctx.strokeStyle = rgba(p.atmoColor, isLight ? 0.42 : 0.28);
+    ctx.setLineDash([4, 6]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, ra, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // 2. Planet body with rich architectural lighting
+    const bodyGrad = ctx.createRadialGradient(sp.x - r * 0.32, sp.y - r * 0.32, r * 0.1, sp.x, sp.y, r * 1.05);
+    bodyGrad.addColorStop(0, '#FFFDF8');
+    bodyGrad.addColorStop(0.24, p.atmoColor);
+    bodyGrad.addColorStop(0.66, p.color);
+    bodyGrad.addColorStop(1, isLight ? 'rgba(42, 34, 28, 0.82)' : 'rgba(14, 14, 18, 0.92)');
+
+    ctx.fillStyle = bodyGrad;
+    ctx.beginPath();
+    ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Crisp rim highlight
+    ctx.strokeStyle = rgba(p.atmoColor, isLight ? 0.7 : 0.65);
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+
+    // 3. Visual distinction: Fixed anchor brackets vs Orbiting ring indicator
+    if (p.fixed) {
+      ctx.strokeStyle = isLight ? 'rgba(54, 46, 38, 0.42)' : 'rgba(242, 232, 214, 0.32)';
+      ctx.lineWidth = 1.1;
+      const tick = r + 5;
+      for (let q = 0; q < 4; q++) {
+        const a = q * (Math.PI / 2);
+        ctx.beginPath();
+        ctx.moveTo(sp.x + Math.cos(a) * (tick - 3), sp.y + Math.sin(a) * (tick - 3));
+        ctx.lineTo(sp.x + Math.cos(a) * (tick + 3), sp.y + Math.sin(a) * (tick + 3));
+        ctx.stroke();
+      }
+    } else {
+      // Orbiting planet subtle velocity ring pulse
+      ctx.strokeStyle = rgba(p.atmoColor, 0.5);
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r + 4 + Math.sin(time * 4) * 1.5, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+
+    ctx.restore();
+  }
+
+  _drawGate(ctx, gate, isActive, camera, scale, isLight, prevGate) {
+    const sp = this.worldToScreen(gate.x, gate.y, camera);
+    const r = gate.radius * scale;
+
+    ctx.save();
+
+    // Subtle leading line from active gate to next preview gate
+    if (!isActive && prevGate) {
+      const psp = this.worldToScreen(prevGate.x, prevGate.y, camera);
+      ctx.strokeStyle = isLight ? 'rgba(36, 120, 104, 0.16)' : 'rgba(126, 196, 181, 0.14)';
+      ctx.setLineDash([4, 8]);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(psp.x, psp.y);
+      ctx.lineTo(sp.x, sp.y);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    const color = gate.kind === 'chaser'
+      ? (isLight ? '#B65E22' : '#F3A76B')
+      : gate.kind === 'saddle'
+        ? (isLight ? '#8F5623' : '#E8BF76')
+        : (isLight ? '#247868' : '#7EC4B5');
+
+    if (isActive) {
+      const pulse = 1 + Math.sin(gate.pulse) * 0.055;
+
+      // Soft aperture aura
+      const aura = ctx.createRadialGradient(sp.x, sp.y, r * 0.65, sp.x, sp.y, r * 1.35);
+      aura.addColorStop(0, rgba(color, 0));
+      aura.addColorStop(0.75, rgba(color, 0.18));
+      aura.addColorStop(1, rgba(color, 0));
+      ctx.fillStyle = aura;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r * 1.35, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Rotating segmented precision brass/sage ring
+      ctx.translate(sp.x, sp.y);
+      ctx.rotate(gate.pulse * 0.25);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 2.2;
+      for (let q = 0; q < 4; q++) {
+        const a0 = q * (Math.PI / 2) + 0.18;
+        const a1 = a0 + 1.18;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * pulse, a0, a1);
+        ctx.stroke();
+      }
+
+      // Inner alignment ring
+      ctx.strokeStyle = rgba(color, 0.45);
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.78, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+
+      // Gate label
+      ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'bottom';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = isLight ? 'rgba(244, 240, 232, 0.9)' : 'rgba(11, 12, 15, 0.88)';
+      ctx.strokeText(gate.label, sp.x, sp.y - r - 8);
+      ctx.fillStyle = color;
+      ctx.fillText(gate.label, sp.x, sp.y - r - 8);
+    } else {
+      // Dim preview of upcoming gate
+      ctx.strokeStyle = rgba(color, 0.34);
+      ctx.setLineDash([4, 5]);
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r * 0.82, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.restore();
+  }
+
+  _drawPrediction(ctx, prediction, camera, isLight) {
+    const pts = prediction.points;
+    ctx.save();
+    ctx.setLineDash([4, 6]);
+    ctx.lineWidth = 1.4;
+    const baseCol = prediction.danger
+      ? (isLight ? '#B53A2E' : '#E26D60')
+      : (isLight ? '#7A5424' : '#E2BA78');
+
+    const chunks = 6;
+    const step = Math.max(1, Math.floor((pts.length - 1) / chunks));
+    for (let c = 0; c < chunks; c++) {
+      const s0 = c * step;
+      if (s0 >= pts.length - 1) break;
+      const s1 = c === chunks - 1 ? pts.length - 1 : Math.min(pts.length - 1, (c + 1) * step);
+      ctx.globalAlpha = (1 - c / chunks) * 0.56;
+      ctx.strokeStyle = baseCol;
+      ctx.beginPath();
+      for (let i = s0; i <= s1; i++) {
+        const sp = this.worldToScreen(pts[i].x, pts[i].y, camera);
+        if (i === s0) ctx.moveTo(sp.x, sp.y);
+        else ctx.lineTo(sp.x, sp.y);
+      }
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+
+  _drawWingTrails(ctx, plane, camera, isLight) {
+    const drawRibbon = (trail) => {
+      if (trail.length < 2) return;
+      for (let i = 1; i < trail.length; i++) {
+        const prev = trail[i - 1];
+        const cur = trail[i];
+        const frac = i / trail.length;
+        const alpha = cur.a * frac * frac * (isLight ? 0.72 : 0.78);
+        if (alpha < 0.02) continue;
+        const p0 = this.worldToScreen(prev.x, prev.y, camera);
+        const p1 = this.worldToScreen(cur.x, cur.y, camera);
+        ctx.strokeStyle = cur.stalled
+          ? (isLight ? `rgba(181, 58, 46, ${alpha})` : `rgba(226, 109, 96, ${alpha})`)
+          : (isLight ? `rgba(60, 52, 42, ${alpha * 0.7})` : `rgba(244, 236, 222, ${alpha})`);
+        ctx.lineWidth = 0.8 + frac * 1.4;
+        ctx.beginPath();
+        ctx.moveTo(p0.x, p0.y);
+        ctx.lineTo(p1.x, p1.y);
+        ctx.stroke();
+      }
+    };
+    ctx.save();
+    ctx.lineCap = 'round';
+    drawRibbon(plane.leftTrail);
+    drawRibbon(plane.rightTrail);
+    ctx.restore();
+  }
+
+  _drawParticles(ctx, particles, camera, isLight) {
+    ctx.save();
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const sp = this.worldToScreen(p.x, p.y, camera);
+      ctx.globalAlpha = Math.max(0, Math.min(1, p.life)) * (isLight ? 0.82 : 0.9);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, p.size * (0.4 + 0.6 * p.life), 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawPlane(ctx, plane, tel, camera, scale, isLight, time) {
+    const sp = this.worldToScreen(plane.x, plane.y, camera);
+    // Keep crisp readable aircraft silhouette across zoom ranges
+    const sz = Math.max(13, Math.min(20, 0.072 * scale));
+
+    ctx.save();
+    ctx.translate(sp.x, sp.y);
+    // Canvas y points downward, world y points upward -> rotate by -plane.angle
+    ctx.rotate(-plane.angle);
+
+    // Invulnerability blink after crash recovery
+    if (plane.invulnTimer > 0 && Math.floor(time * 14) % 2 === 0) {
+      ctx.globalAlpha = 0.45;
+    }
+
+    // 1. Atmospheric graze / re-entry nose bow shock glow!
+    if (plane.grazeIntensity > 0.08) {
+      const g = plane.grazeIntensity;
+      ctx.strokeStyle = `rgba(248, 198, 118, ${g * 0.85})`;
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(sz * 0.25, 0, sz * 1.05, -0.85, 0.85);
+      ctx.stroke();
+    }
+
+    // 2. Engine / Afterburner exhaust flame cone
+    const boost = Boolean(tel && tel.boostActive);
+    const flameLen = sz * (0.35 + plane.throttle * 0.55 + (boost ? 0.95 : 0)) * (0.9 + Math.sin(time * 48) * 0.12);
+    if (plane.throttle > 0.1 || boost) {
+      const fg = ctx.createLinearGradient(-sz * 0.65, 0, -sz * 0.65 - flameLen, 0);
+      if (boost) {
+        fg.addColorStop(0, '#FFFDF5');
+        fg.addColorStop(0.45, '#F6C672');
+        fg.addColorStop(1, 'rgba(229, 120, 74, 0)');
+      } else {
+        fg.addColorStop(0, 'rgba(245, 206, 130, 0.9)');
+        fg.addColorStop(1, 'rgba(226, 138, 72, 0)');
+      }
+      ctx.fillStyle = fg;
+      ctx.beginPath();
+      ctx.moveTo(-sz * 0.64, -sz * 0.17);
+      ctx.lineTo(-sz * 0.64 - flameLen, 0);
+      ctx.lineTo(-sz * 0.64, sz * 0.17);
+      ctx.closePath();
+      ctx.fill();
+    }
+
+    // 3. Swept acrobatic wings
+    const wingFill = isLight ? '#2B2621' : '#EDE8DF';
+    const wingShadow = isLight ? '#483F37' : '#BFB7AA';
+    const trimAccent = tel && tel.stalled ? '#E26D60' : '#E0B36B';
+
+    // Port & Starboard main swept wings
+    ctx.fillStyle = wingFill;
+    ctx.beginPath();
+    ctx.moveTo(sz * 0.42, 0);
+    ctx.lineTo(-sz * 0.28, -sz * 0.98);
+    ctx.lineTo(-sz * 0.52, -sz * 0.9);
+    ctx.lineTo(-sz * 0.35, -sz * 0.16);
+    ctx.lineTo(-sz * 0.35, sz * 0.16);
+    ctx.lineTo(-sz * 0.52, sz * 0.9);
+    ctx.lineTo(-sz * 0.28, sz * 0.98);
+    ctx.closePath();
+    ctx.fill();
+
+    // Subtle wing leading-edge bronze accent stripe
+    ctx.strokeStyle = trimAccent;
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(sz * 0.32, -sz * 0.08);
+    ctx.lineTo(-sz * 0.28, -sz * 0.95);
+    ctx.moveTo(sz * 0.32, sz * 0.08);
+    ctx.lineTo(-sz * 0.28, sz * 0.95);
+    ctx.stroke();
+
+    // Deployable wing airbrake flaps (visibly open when holding S / Down)
+    if (plane.airbrakeDeploy > 0.06) {
+      const open = plane.airbrakeDeploy * sz * 0.28;
+      ctx.strokeStyle = '#E26D60';
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(-sz * 0.38, -sz * 0.38);
+      ctx.lineTo(-sz * 0.38 - open * 0.6, -sz * 0.38 - open);
+      ctx.moveTo(-sz * 0.38, sz * 0.38);
+      ctx.lineTo(-sz * 0.38 - open * 0.6, sz * 0.38 + open);
+      ctx.stroke();
+    }
+
+    // 4. Tailplane + live deflecting elevator control surface!
+    ctx.fillStyle = wingShadow;
+    ctx.beginPath();
+    ctx.moveTo(-sz * 0.44, 0);
+    ctx.lineTo(-sz * 0.78, -sz * 0.42);
+    ctx.lineTo(-sz * 0.88, -sz * 0.36);
+    ctx.lineTo(-sz * 0.74, 0);
+    ctx.lineTo(-sz * 0.88, sz * 0.36);
+    ctx.lineTo(-sz * 0.78, sz * 0.42);
+    ctx.closePath();
+    ctx.fill();
+
+    // Moving elevator tab deflecting opposite to steer angle
+    ctx.save();
+    ctx.translate(-sz * 0.78, 0);
+    ctx.rotate(plane.elevatorDeflect * 0.52);
+    ctx.strokeStyle = trimAccent;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-sz * 0.26, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // 5. Sleek needle fuselage & canopy glass
+    ctx.fillStyle = isLight ? '#1E1A16' : '#FAF6EE';
+    ctx.beginPath();
+    ctx.moveTo(sz * 1.02, 0);
+    ctx.quadraticCurveTo(sz * 0.45, -sz * 0.21, -sz * 0.66, -sz * 0.14);
+    ctx.lineTo(-sz * 0.76, 0);
+    ctx.lineTo(-sz * 0.66, sz * 0.14);
+    ctx.quadraticCurveTo(sz * 0.45, sz * 0.21, sz * 1.02, 0);
+    ctx.closePath();
+    ctx.fill();
+
+    // Cockpit canopy glint
+    ctx.fillStyle = isLight ? '#7BB2C7' : '#2C3D4A';
+    ctx.beginPath();
+    ctx.ellipse(sz * 0.28, 0, sz * 0.26, sz * 0.09, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.restore();
+  }
+
+  _drawForceVectors(ctx, plane, tel, camera, isLight) {
+    const sp = this.worldToScreen(plane.x, plane.y, camera);
+    const vecScale = 24;
+    const placedLabels = [];
+    const halo = isLight ? 'rgba(244, 240, 232, 0.9)' : 'rgba(11, 12, 15, 0.88)';
+
+    const drawVec = (fx, fy, color, label) => {
+      const mag = Math.hypot(fx, fy);
+      if (mag < 0.06) return;
+      const len = Math.min(92, mag * vecScale);
+      const ux = fx / mag;
+      const uy = -fy / mag; // screen y inverted
+      const tx = sp.x + ux * len;
+      const ty = sp.y + uy * len;
+
+      ctx.strokeStyle = color;
+      ctx.fillStyle = color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(sp.x, sp.y);
+      ctx.lineTo(tx, ty);
+      ctx.stroke();
+
+      const a = Math.atan2(ty - sp.y, tx - sp.x);
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      ctx.lineTo(tx - 7 * Math.cos(a - 0.4), ty - 7 * Math.sin(a - 0.4));
+      ctx.lineTo(tx - 7 * Math.cos(a + 0.4), ty - 7 * Math.sin(a + 0.4));
+      ctx.closePath();
+      ctx.fill();
+
+      let lx = tx + ux * 14;
+      let ly = ty + uy * 14;
+      for (const prev of placedLabels) {
+        if (Math.abs(lx - prev.x) < 42 && Math.abs(ly - prev.y) < 15) {
+          ly += ly >= prev.y ? 15 : -15;
+        }
+      }
+      placedLabels.push({ x: lx, y: ly });
+
+      ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+      ctx.lineWidth = 3.2;
+      ctx.strokeStyle = halo;
+      ctx.strokeText(label, lx, ly);
+      ctx.fillStyle = color;
+      ctx.fillText(label, lx, ly);
+    };
+
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    drawVec(tel.lift.x, tel.lift.y, isLight ? '#247868' : '#7EC4B5', 'LIFT');
+    drawVec(tel.drag.x, tel.drag.y, isLight ? '#B53A2E' : '#E26D60', 'DRAG');
+    drawVec(tel.thrust.x, tel.thrust.y, isLight ? '#8F5623' : '#F4C97E', 'THRUST');
+    drawVec(tel.gravity.x, tel.gravity.y, isLight ? '#4A5568' : '#D9D2C5', 'GRAV');
+    ctx.restore();
+  }
+
+  _drawFloatingTexts(ctx, list, camera, isLight) {
+    if (!list.length) return;
+    ctx.save();
+    ctx.font = '600 13px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    const halo = isLight ? 'rgba(244, 240, 232, 0.9)' : 'rgba(11, 12, 15, 0.85)';
+
+    for (let i = 0; i < list.length; i++) {
+      const f = list[i];
+      const sp = this.worldToScreen(f.x, f.y, camera);
+      ctx.globalAlpha = Math.max(0, Math.min(1, f.life));
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = halo;
+      ctx.strokeText(f.text, sp.x, sp.y);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, sp.x, sp.y);
+    }
+    ctx.restore();
+  }
+
+  _drawGateCompass(ctx, gate, camera, isLight) {
+    const sp = this.worldToScreen(gate.x, gate.y, camera);
+    const pad = 44;
+    if (sp.x >= pad && sp.x <= this.width - pad && sp.y >= pad && sp.y <= this.height - pad) return;
+
+    const cx = this.width * 0.5;
+    const cy = this.height * 0.5;
+    const ang = Math.atan2(sp.y - cy, sp.x - cx);
+    const ix = Math.max(pad, Math.min(this.width - pad, cx + Math.cos(ang) * (this.width * 0.44)));
+    const iy = Math.max(pad + 20, Math.min(this.height - pad - 40, cy + Math.sin(ang) * (this.height * 0.42)));
+
+    ctx.save();
+    ctx.translate(ix, iy);
+    ctx.rotate(ang);
+    ctx.fillStyle = isLight ? '#247868' : '#7EC4B5';
+    ctx.beginPath();
+    ctx.moveTo(10, 0);
+    ctx.lineTo(-6, -6);
+    ctx.lineTo(-3, 0);
+    ctx.lineTo(-6, 6);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+  }
+}
+
+// ===== src/game/aero-audio.js =====
+/**
+ * Procedural Web Audio Aviation & Atmospheric Soundscape for AERO-8.
+ *
+ * Synthesizes:
+ *  - Continuous engine / prop turbine drone modulated by throttle, boost, and airspeed
+ *  - Continuous rushing airflow noise modulated by dynamic pressure q = 0.5 * rho * V^2
+ *  - Subtle aerodynamic stall buffet vibration when |alpha| > 26 deg
+ *  - Ascending Just-Lydian harmonic chimes on gate capture, graze shimmer, and crash thud
+ */
+
+const GATE_RATIOS = [1, 9 / 8, 5 / 4, 45 / 32, 3 / 2, 27 / 16, 15 / 8, 2];
+class AeroAudioEngine {
+  constructor() {
+    this.ctx = null;
+    this.enabled = false;
+    this.master = null;
+    this.engineOsc1 = null;
+    this.engineOsc2 = null;
+    this.engineFilter = null;
+    this.engineGain = null;
+    this.windFilter = null;
+    this.windGain = null;
+    this.stallOsc = null;
+    this.stallGain = null;
+  }
+
+  _init() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      return true;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return false;
+
+    const ctx = new AC();
+    const master = ctx.createGain();
+    master.gain.value = 0.42;
+    master.connect(ctx.destination);
+
+    // 1. Warm engine harmonic synth
+    const osc1 = ctx.createOscillator();
+    osc1.type = 'sawtooth';
+    osc1.frequency.value = 72;
+
+    const osc2 = ctx.createOscillator();
+    osc2.type = 'triangle';
+    osc2.frequency.value = 144;
+
+    const engFilter = ctx.createBiquadFilter();
+    engFilter.type = 'lowpass';
+    engFilter.frequency.value = 260;
+    engFilter.Q.value = 2.2;
+
+    const engGain = ctx.createGain();
+    engGain.gain.value = 0.0;
+
+    osc1.connect(engFilter);
+    osc2.connect(engFilter);
+    engFilter.connect(engGain);
+    engGain.connect(master);
+    osc1.start();
+    osc2.start();
+
+    // 2. Continuous rushing universal-air noise scaled by dynamic pressure q
+    const len = ctx.sampleRate * 2;
+    const noiseBuf = ctx.createBuffer(1, len, ctx.sampleRate);
+    const data = noiseBuf.getChannelData(0);
+    let last = 0;
+    for (let i = 0; i < len; i++) {
+      const white = Math.random() * 2 - 1;
+      last = last * 0.65 + white * 0.35;
+      data[i] = last;
+    }
+
+    const windSrc = ctx.createBufferSource();
+    windSrc.buffer = noiseBuf;
+    windSrc.loop = true;
+
+    const windFilter = ctx.createBiquadFilter();
+    windFilter.type = 'bandpass';
+    windFilter.frequency.value = 420;
+    windFilter.Q.value = 0.9;
+
+    const windGain = ctx.createGain();
+    windGain.gain.value = 0.0;
+
+    windSrc.connect(windFilter);
+    windFilter.connect(windGain);
+    windGain.connect(master);
+    windSrc.start();
+
+    // 3. Stall buffet sub-rumble
+    const stallOsc = ctx.createOscillator();
+    stallOsc.type = 'sine';
+    stallOsc.frequency.value = 28;
+    const stallGain = ctx.createGain();
+    stallGain.gain.value = 0.0;
+    stallOsc.connect(stallGain);
+    stallGain.connect(master);
+    stallOsc.start();
+
+    this.ctx = ctx;
+    this.master = master;
+    this.engineOsc1 = osc1;
+    this.engineOsc2 = osc2;
+    this.engineFilter = engFilter;
+    this.engineGain = engGain;
+    this.windFilter = windFilter;
+    this.windGain = windGain;
+    this.stallOsc = stallOsc;
+    this.stallGain = stallGain;
+    return true;
+  }
+
+  setEnabled(flag) {
+    this.enabled = Boolean(flag);
+    if (this.enabled) {
+      this._init();
+    } else if (this.ctx) {
+      const now = this.ctx.currentTime;
+      this.engineGain.gain.setTargetAtTime(0, now, 0.06);
+      this.windGain.gain.setTargetAtTime(0, now, 0.06);
+      this.stallGain.gain.setTargetAtTime(0, now, 0.05);
+    }
+  }
+
+  updateFlight(plane, tel, isPlaying) {
+    if (!this.enabled || !this.ctx) return;
+    const now = this.ctx.currentTime;
+
+    if (!isPlaying || !tel) {
+      this.engineGain.gain.setTargetAtTime(0, now, 0.1);
+      this.windGain.gain.setTargetAtTime(0, now, 0.1);
+      this.stallGain.gain.setTargetAtTime(0, now, 0.08);
+      return;
+    }
+
+    const boost = tel.boostActive ? 1 : 0;
+    const baseHz = 62 + plane.throttle * 52 + boost * 42 + tel.airspeed * 14;
+    this.engineOsc1.frequency.setTargetAtTime(baseHz, now, 0.05);
+    this.engineOsc2.frequency.setTargetAtTime(baseHz * 2.01, now, 0.05);
+    this.engineFilter.frequency.setTargetAtTime(190 + plane.throttle * 260 + boost * 620, now, 0.05);
+    this.engineGain.gain.setTargetAtTime(0.055 + plane.throttle * 0.055 + boost * 0.06, now, 0.06);
+
+    // Airflow rushing scales organically with real dynamic pressure q = 0.5 * rho * V^2
+    const qNorm = Math.min(1.6, tel.q * 0.45);
+    const windVol = Math.min(0.32, qNorm * 0.14 + plane.grazeIntensity * 0.12);
+    const windFreq = 260 + qNorm * 880 + plane.grazeIntensity * 550;
+    this.windFilter.frequency.setTargetAtTime(windFreq, now, 0.06);
+    this.windGain.gain.setTargetAtTime(windVol, now, 0.07);
+
+    // Aerodynamic stall buffet tremor
+    const stallVol = tel.stalled ? Math.min(0.22, tel.stallFactor * 0.18) : 0;
+    this.stallGain.gain.setTargetAtTime(stallVol, now, 0.04);
+  }
+
+  playGate(combo = 1) {
+    if (!this.enabled || !this._init()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const ratio = GATE_RATIOS[Math.min(GATE_RATIOS.length - 1, Math.max(0, combo - 1))];
+    const root = 261.63 * ratio;
+
+    [root, root * 1.5].forEach((freq, idx) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = idx === 0 ? 'triangle' : 'sine';
+      osc.frequency.setValueAtTime(freq, now + idx * 0.04);
+
+      g.gain.setValueAtTime(0.0001, now + idx * 0.04);
+      g.gain.linearRampToValueAtTime(idx === 0 ? 0.18 : 0.11, now + idx * 0.04 + 0.015);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + idx * 0.04 + 0.65);
+
+      osc.connect(g);
+      g.connect(this.master);
+      osc.start(now + idx * 0.04);
+      osc.stop(now + idx * 0.04 + 0.7);
+    });
+  }
+
+  playGraze() {
+    if (!this.enabled || !this._init()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(660, now);
+    osc.frequency.exponentialRampToValueAtTime(880, now + 0.18);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.075, now + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.25);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.28);
+  }
+
+  playCrash() {
+    if (!this.enabled || !this._init()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(34, now + 0.35);
+    g.gain.setValueAtTime(0.32, now);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.45);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.48);
+  }
+}
+
+// ===== src/game/game-main.js =====
+class Aero8App {
+  constructor() {
+    this.spacetime = new SpacetimeRenderer(document.getElementById('spacetime-canvas'));
+    this.renderer = new AeroGameRenderer(document.getElementById('game-canvas'));
+    this.game = new AeroGameEngine();
+    this.audio = new AeroAudioEngine();
+
+    this.isLight = document.documentElement.classList.contains('light');
+    this._userPinnedTheme = false;
+
+    this.keys = new Set();
+    this.touchInput = { left: false, right: false, boost: false, brake: false };
+
+    this.camera = {
+      x: 0,
+      y: 0,
+      zoom: 1.95,
+      rotAngle: 0,
+    };
+
+    this._cacheDom();
+    this._bindControls();
+    this._bindInputs();
+    this._applyTheme(this.isLight);
+    this._handleResize();
+
+    window.addEventListener('resize', () => this._handleResize());
+    window.addEventListener('themechange', () => {
+      if (!this._userPinnedTheme) {
+        this._applyTheme(document.documentElement.classList.contains('light'));
+      }
+    });
+
+    this._syncUI();
+    this._lastRaf = performance.now();
+    requestAnimationFrame((t) => this._loop(t));
+  }
+
+  _cacheDom() {
+    const $ = (id) => document.getElementById(id);
+    this.dom = {
+      scoreVal: $('val-score'),
+      comboVal: $('val-combo'),
+      gatesVal: $('val-gates'),
+      timerCol: $('col-timer'),
+      timerVal: $('val-timer'),
+      btnModeArcade: $('btn-mode-arcade'),
+      btnModeFree: $('btn-mode-free'),
+      btnAudio: $('btn-audio'),
+      btnVectors: $('btn-vectors'),
+      btnPhysics: $('btn-physics'),
+      btnTheme: $('btn-theme'),
+      btnRestart: $('btn-restart'),
+      valAirspeed: $('val-airspeed'),
+      valAoA: $('val-aoa'),
+      valGrav: $('val-grav'),
+      valRho: $('val-rho'),
+      barBoost: $('bar-boost'),
+      hullPips: [$('hull-1'), $('hull-2'), $('hull-3')],
+      flagStall: $('flag-stall'),
+      flagWake: $('flag-wake'),
+      flagGraze: $('flag-graze'),
+      titleOverlay: $('overlay-title'),
+      gameoverOverlay: $('overlay-gameover'),
+      btnStartArcade: $('btn-start-arcade'),
+      btnStartFree: $('btn-start-free'),
+      btnFlyAgain: $('btn-fly-again'),
+      goReason: $('go-reason'),
+      goScore: $('go-score'),
+      goGates: $('go-gates'),
+      goBest: $('go-best'),
+      physicsDrawer: $('physics-drawer'),
+      btnClosePhysics: $('btn-close-physics'),
+      sliderAir: $('slider-air'),
+      readoutAir: $('readout-air'),
+      sliderGrav: $('slider-grav'),
+      readoutGrav: $('readout-grav'),
+      toggleVectors: $('toggle-vectors'),
+      togglePredictor: $('toggle-predictor'),
+      toggleContours: $('toggle-contours'),
+      touchBar: $('touch-controls'),
+      touchLeft: $('touch-left'),
+      touchRight: $('touch-right'),
+      touchBrake: $('touch-brake'),
+      touchBoost: $('touch-boost'),
+    };
+  }
+
+  _bindControls() {
+    const d = this.dom;
+    const startRun = (mode) => {
+      this.game.mode = mode;
+      this.game.reset('playing');
+      this._syncUI();
+    };
+
+    d.btnStartArcade.addEventListener('click', () => startRun('arcade'));
+    d.btnStartFree.addEventListener('click', () => startRun('free'));
+    d.btnFlyAgain.addEventListener('click', () => startRun(this.game.mode));
+
+    d.btnModeArcade.addEventListener('click', () => {
+      if (this.game.mode !== 'arcade' || this.game.phase !== 'playing') {
+        startRun('arcade');
+      }
+    });
+    d.btnModeFree.addEventListener('click', () => {
+      if (this.game.mode !== 'free' || this.game.phase !== 'playing') {
+        startRun('free');
+      }
+    });
+
+    d.btnRestart.addEventListener('click', () => startRun(this.game.mode));
+
+    d.btnAudio.addEventListener('click', () => {
+      this.audio.setEnabled(!this.audio.enabled);
+      this._syncUI();
+    });
+
+    d.btnVectors.addEventListener('click', () => {
+      this.game.tuning.showVectors = !this.game.tuning.showVectors;
+      this._syncUI();
+    });
+
+    d.btnPhysics.addEventListener('click', () => {
+      d.physicsDrawer.classList.toggle('hidden');
+      this._syncUI();
+    });
+    d.btnClosePhysics.addEventListener('click', () => {
+      d.physicsDrawer.classList.add('hidden');
+      this._syncUI();
+    });
+
+    d.btnTheme.addEventListener('click', () => {
+      this._userPinnedTheme = true;
+      this._applyTheme(!this.isLight);
+    });
+
+    d.sliderAir.addEventListener('input', (e) => {
+      this.game.tuning.airDensity = parseFloat(e.target.value);
+      this._syncUI();
+    });
+
+    d.sliderGrav.addEventListener('input', (e) => {
+      this.game.tuning.gravityScale = parseFloat(e.target.value);
+      this._syncUI();
+    });
+
+    d.toggleVectors.addEventListener('change', (e) => {
+      this.game.tuning.showVectors = e.target.checked;
+      this._syncUI();
+    });
+    d.togglePredictor.addEventListener('change', (e) => {
+      this.game.tuning.showPredictor = e.target.checked;
+      this._syncUI();
+    });
+    d.toggleContours.addEventListener('change', (e) => {
+      this.game.tuning.showContours = e.target.checked;
+      this._syncUI();
+    });
+  }
+
+  _bindInputs() {
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      const code = e.code;
+
+      if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Space'].includes(code)) {
+        e.preventDefault();
+      }
+
+      // Quick-launch from title screen on flight keys
+      if (
+        this.game.phase === 'title' &&
+        ['Space', 'Enter', 'KeyW', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(code)
+      ) {
+        this.game.reset('playing');
+        this._syncUI();
+      }
+
+      if (this.game.phase === 'gameover' && (code === 'KeyR' || code === 'Space' || code === 'Enter')) {
+        this.game.reset('playing');
+        this._syncUI();
+        return;
+      }
+
+      if (code === 'KeyR' && this.game.phase === 'playing') {
+        this.game.reset('playing');
+        this._syncUI();
+        return;
+      }
+
+      if (code === 'KeyV') {
+        this.game.tuning.showVectors = !this.game.tuning.showVectors;
+        this._syncUI();
+        return;
+      }
+
+      if (code === 'KeyM') {
+        this.audio.setEnabled(!this.audio.enabled);
+        this._syncUI();
+        return;
+      }
+
+      if (code === 'KeyP' || code === 'Escape') {
+        if (this.game.phase === 'playing') {
+          this.game.phase = 'paused';
+          this._syncUI();
+        } else if (this.game.phase === 'paused') {
+          this.game.phase = 'playing';
+          this._syncUI();
+        }
+        return;
+      }
+
+      this.keys.add(code);
+    });
+
+    window.addEventListener('keyup', (e) => {
+      this.keys.delete(e.code);
+    });
+
+    window.addEventListener('blur', () => {
+      this.keys.clear();
+      this.touchInput = { left: false, right: false, boost: false, brake: false };
+    });
+
+    // Touch button hold bindings
+    const bindHold = (el, key) => {
+      const on = (e) => {
+        e.preventDefault();
+        this.touchInput[key] = true;
+        el.classList.add('pressed');
+      };
+      const off = (e) => {
+        e.preventDefault();
+        this.touchInput[key] = false;
+        el.classList.remove('pressed');
+      };
+      el.addEventListener('pointerdown', on);
+      el.addEventListener('pointerup', off);
+      el.addEventListener('pointercancel', off);
+      el.addEventListener('pointerleave', off);
+    };
+
+    bindHold(this.dom.touchLeft, 'left');
+    bindHold(this.dom.touchRight, 'right');
+    bindHold(this.dom.touchBrake, 'brake');
+    bindHold(this.dom.touchBoost, 'boost');
+  }
+
+  _readControls() {
+    const left = this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.touchInput.left;
+    const right = this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.touchInput.right;
+    // Left pitch = CCW (+1), Right pitch = CW (-1)
+    const steer = (left ? 1 : 0) - (right ? 1 : 0);
+
+    return {
+      steer,
+      throttleUp: this.keys.has('KeyW') || this.keys.has('ArrowUp'),
+      airbrake: this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touchInput.brake,
+      boost: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('Space') || this.touchInput.boost,
+    };
+  }
+
+  _applyTheme(isLight) {
+    this.isLight = Boolean(isLight);
+    document.body.dataset.theme = this.isLight ? 'light' : 'dark';
+    this._syncUI();
+  }
+
+  _syncUI() {
+    const d = this.dom;
+    const g = this.game;
+
+    d.btnModeArcade.classList.toggle('active', g.mode === 'arcade');
+    d.btnModeFree.classList.toggle('active', g.mode === 'free');
+    d.timerCol.style.display = g.mode === 'arcade' ? 'flex' : 'none';
+
+    d.btnAudio.classList.toggle('active', this.audio.enabled);
+    d.btnAudio.setAttribute('aria-pressed', String(this.audio.enabled));
+    d.btnVectors.classList.toggle('active', g.tuning.showVectors);
+    d.btnVectors.setAttribute('aria-pressed', String(g.tuning.showVectors));
+    d.btnPhysics.classList.toggle('active', !d.physicsDrawer.classList.contains('hidden'));
+
+    d.btnTheme.innerHTML = this.isLight
+      ? '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12.8 9.8A5.2 5.2 0 1 1 6.2 3.2a4.2 4.2 0 0 0 6.6 6.6z"/></svg>'
+      : '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>';
+
+    d.titleOverlay.classList.toggle('hidden', g.phase !== 'title');
+    d.gameoverOverlay.classList.toggle('hidden', g.phase !== 'gameover');
+    d.touchBar.classList.toggle('active', g.phase === 'playing');
+
+    d.sliderAir.value = String(g.tuning.airDensity);
+    d.readoutAir.textContent = `${g.tuning.airDensity.toFixed(2)}×`;
+    d.sliderGrav.value = String(g.tuning.gravityScale);
+    d.readoutGrav.textContent = `${g.tuning.gravityScale.toFixed(2)}×`;
+    d.toggleVectors.checked = g.tuning.showVectors;
+    d.togglePredictor.checked = g.tuning.showPredictor;
+    d.toggleContours.checked = g.tuning.showContours;
+  }
+
+  _updateHud() {
+    const d = this.dom;
+    const g = this.game;
+    const pl = g.plane;
+    const tel = g.telemetry;
+
+    d.scoreVal.textContent = String(Math.round(g.score));
+    d.comboVal.textContent = `×${g.combo}`;
+    d.gatesVal.textContent = String(g.gatesCleared);
+
+    if (g.mode === 'arcade') {
+      d.timerVal.textContent = `${g.timeLeft.toFixed(1)}s`;
+      d.timerVal.className = 'stat-value font-mono-num' + (g.timeLeft < 10 ? ' danger' : '');
+    }
+
+    if (tel) {
+      d.valAirspeed.textContent = `${Math.round(tel.airspeed * 100)} kt`;
+      const sign = tel.alphaDeg >= 0 ? '+' : '';
+      d.valAoA.textContent = `${sign}${tel.alphaDeg.toFixed(0)}°`;
+      d.valAoA.style.color = tel.stalled ? 'var(--a8-danger)' : '';
+      d.valGrav.textContent = `${tel.gravity.mag.toFixed(2)} g`;
+      d.valRho.textContent = `${tel.rho.toFixed(2)} ρ`;
+
+      d.flagStall.classList.toggle('visible', tel.stalled);
+      d.flagWake.classList.toggle('visible', pl.inWake && !tel.stalled);
+      d.flagGraze.classList.toggle('visible', pl.grazeIntensity > 0.12 && !tel.stalled);
+    }
+
+    d.barBoost.style.width = `${Math.round(pl.boost * 100)}%`;
+
+    for (let i = 0; i < 3; i++) {
+      d.hullPips[i].classList.toggle('lost', g.mode === 'arcade' && i >= pl.hull);
+    }
+  }
+
+  _handleResize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+    this.spacetime.resize(w, h, dpr);
+    this.renderer.resize(w, h, dpr);
+
+    // Ensure full horizontal Figure-8 span [-2.3, +2.3] fits cleanly on narrow & wide screens
+    const aspect = w / Math.max(1, h);
+    const minZoomForWidth = 2.68 / Math.max(0.75, aspect);
+    this.baseZoom = Math.max(1.85, minZoomForWidth);
+    this.camera.zoom = this.baseZoom;
+  }
+
+  _loop(now) {
+    const rawDt = Math.min(0.05, Math.max(0.001, (now - this._lastRaf) / 1000));
+    this._lastRaf = now;
+
+    const controls = this._readControls();
+    const events = this.game.update(rawDt, controls);
+
+    for (const ev of events) {
+      if (ev.kind === 'gate') {
+        this.audio.playGate(ev.combo);
+      } else if (ev.kind === 'graze') {
+        this.audio.playGraze();
+      } else if (ev.kind === 'crash') {
+        this.audio.playCrash();
+      } else if (ev.kind === 'gameover') {
+        this.dom.goReason.textContent = ev.reason;
+        this.dom.goScore.textContent = String(Math.round(this.game.score));
+        this.dom.goGates.textContent = String(this.game.gatesCleared);
+        this.dom.goBest.textContent = String(this.game.bestScore);
+        this._syncUI();
+      }
+    }
+
+    this.audio.updateFlight(this.game.plane, this.game.telemetry, this.game.phase === 'playing');
+
+    // Subtle cinematic camera tracking leaning ~20% toward plane + impact shake
+    const shakeX = this.game.screenShake > 0 ? (Math.random() - 0.5) * 0.09 * this.game.screenShake : 0;
+    const shakeY = this.game.screenShake > 0 ? (Math.random() - 0.5) * 0.09 * this.game.screenShake : 0;
+    const targetCamX = Math.max(-0.85, Math.min(0.85, this.game.plane.x * 0.22));
+    const targetCamY = Math.max(-0.55, Math.min(0.55, this.game.plane.y * 0.22));
+    this.camera.x += (targetCamX - this.camera.x) * Math.min(1, rawDt * 4.5) + shakeX;
+    this.camera.y += (targetCamY - this.camera.y) * Math.min(1, rawDt * 4.5) + shakeY;
+
+    // Render WebGL2 spacetime potential contours for all 3 planets
+    const shaderBodies = this.game.planets.map((p) => ({
+      x: p.x,
+      y: p.y,
+      mass: p.mass * this.game.tuning.gravityScale,
+      isStar: p.fixed,
+      isCompact: false,
+    }));
+
+    this.spacetime.render({
+      bodies: shaderBodies,
+      camera: this.camera,
+      barycenter: { x: 0, y: 0 },
+      coRotate: false,
+      coRotOmega: 0,
+      time: this.game.totalTime,
+      isLight: this.isLight,
+      showField: this.game.tuning.showContours,
+      gwSource: null,
+      ripples: this.game.ripples,
+    });
+
+    this.renderer.render(this.game, this.camera, this.isLight);
+    this._updateHud();
+
+    requestAnimationFrame((t) => this._loop(t));
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.__aero8 = new Aero8App();
+});
+})();
+  </script>
+</body>
+</html>
