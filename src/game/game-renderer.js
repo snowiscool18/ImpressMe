@@ -57,8 +57,8 @@ export class AeroGameRenderer {
     // 1. Universal atmospheric air motes (shows air everywhere + moving slipstream!)
     this._drawAirMotes(ctx, game.airMotes, game.tuning.airDensity, camera, isLight);
 
-    // 2. Subtle reference Figure-8 track & orbiting planet wake
-    this._drawFigure8Guide(ctx, game.figure8Track, game.planets[2], camera, isLight);
+    // 2. Subtle reference orbital tracks & moving planet wakes (Vesper Figure-8 + Lyra & Nyx halos)
+    this._drawOrbitalGuides(ctx, game.orbitalTracks, game.planets, camera, isLight);
 
     // 3. Soft arena boundary ring
     this._drawArenaBoundary(ctx, camera, scale, isLight);
@@ -133,60 +133,68 @@ export class AeroGameRenderer {
     ctx.restore();
   }
 
-  _drawFigure8Guide(ctx, track, orbiter, camera, isLight) {
+  _drawOrbitalGuides(ctx, tracks, planets, camera, isLight) {
     ctx.save();
-    // Faint architectural dotted lemniscate track
-    if (track && track.length > 2) {
-      ctx.strokeStyle = isLight ? 'rgba(130, 82, 54, 0.22)' : 'rgba(226, 174, 128, 0.14)';
-      ctx.setLineDash([3, 7]);
-      ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      for (let i = 0; i < track.length; i++) {
-        const sp = this.worldToScreen(track[i].x, track[i].y, camera);
-        if (i === 0) ctx.moveTo(sp.x, sp.y);
-        else ctx.lineTo(sp.x, sp.y);
+    // Delicate dotted reference tracks for Figure-8 and both small confocal halos
+    if (tracks) {
+      for (const t of tracks) {
+        const pts = t.points;
+        if (!pts || pts.length < 3) continue;
+        ctx.strokeStyle = rgba(t.color, isLight ? (t.isSmall ? 0.24 : 0.28) : (t.isSmall ? 0.12 : 0.16));
+        ctx.setLineDash(t.isSmall ? [2, 7] : [3, 7]);
+        ctx.lineWidth = t.isSmall ? 0.95 : 1.15;
+        ctx.beginPath();
+        for (let i = 0; i < pts.length; i++) {
+          const sp = this.worldToScreen(pts[i].x, pts[i].y, camera);
+          if (i === 0) ctx.moveTo(sp.x, sp.y);
+          else ctx.lineTo(sp.x, sp.y);
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
       ctx.setLineDash([]);
     }
 
-    // Glowing luminous wake ribbon behind the moving 3rd planet
-    if (orbiter && orbiter.trail.length > 2) {
-      const tr = orbiter.trail;
-      const chunks = 8;
-      const step = Math.max(1, Math.floor((tr.length - 1) / chunks));
-      ctx.lineCap = 'round';
-      for (let c = 0; c < chunks; c++) {
-        const s0 = c * step;
-        if (s0 >= tr.length - 1) break;
-        const s1 = c === chunks - 1 ? tr.length - 1 : Math.min(tr.length - 1, (c + 1) * step);
-        const f = (c + 1) / chunks;
+    // Glowing luminous trails & slipstream wake bands behind every orbiting planet
+    ctx.lineCap = 'round';
+    for (let pIdx = 0; pIdx < planets.length; pIdx++) {
+      const orbiter = planets[pIdx];
+      if (orbiter.fixed) continue;
+
+      if (orbiter.trail.length > 2) {
+        const tr = orbiter.trail;
+        const chunks = 8;
+        const step = Math.max(1, Math.floor((tr.length - 1) / chunks));
+        const maxW = orbiter.isSmall ? 2.2 : 3.2;
+        for (let c = 0; c < chunks; c++) {
+          const s0 = c * step;
+          if (s0 >= tr.length - 1) break;
+          const s1 = c === chunks - 1 ? tr.length - 1 : Math.min(tr.length - 1, (c + 1) * step);
+          const f = (c + 1) / chunks;
+          ctx.beginPath();
+          for (let k = s0; k <= s1; k++) {
+            const sp = this.worldToScreen(tr[k].x, tr[k].y, camera);
+            if (k === s0) ctx.moveTo(sp.x, sp.y);
+            else ctx.lineTo(sp.x, sp.y);
+          }
+          ctx.strokeStyle = rgba(orbiter.atmoColor, (isLight ? 0.34 : 0.42) * f * f);
+          ctx.lineWidth = 0.8 + f * maxW;
+          ctx.stroke();
+        }
+      }
+
+      if (orbiter.wakeHistory && orbiter.wakeHistory.length > 6) {
+        const wh = orbiter.wakeHistory;
+        ctx.strokeStyle = rgba(orbiter.atmoColor, isLight ? 0.14 : 0.13);
+        ctx.lineWidth = orbiter.isSmall ? 9 : 14;
         ctx.beginPath();
-        for (let k = s0; k <= s1; k++) {
-          const sp = this.worldToScreen(tr[k].x, tr[k].y, camera);
-          if (k === s0) ctx.moveTo(sp.x, sp.y);
+        const startIdx = Math.max(0, wh.length - (orbiter.isSmall ? 14 : 20));
+        for (let i = startIdx; i < wh.length; i++) {
+          const sp = this.worldToScreen(wh[i].x, wh[i].y, camera);
+          if (i === startIdx) ctx.moveTo(sp.x, sp.y);
           else ctx.lineTo(sp.x, sp.y);
         }
-        ctx.strokeStyle = rgba(orbiter.atmoColor, (isLight ? 0.35 : 0.42) * f * f);
-        ctx.lineWidth = 1 + f * 3.2;
         ctx.stroke();
       }
-    }
-
-    // Translucent slipstream wake band immediately behind Planet C
-    if (orbiter && orbiter.wakeHistory && orbiter.wakeHistory.length > 6) {
-      const wh = orbiter.wakeHistory;
-      ctx.strokeStyle = isLight ? 'rgba(176, 90, 62, 0.14)' : 'rgba(242, 169, 140, 0.14)';
-      ctx.lineWidth = 14;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      const startIdx = Math.max(0, wh.length - 20);
-      for (let i = startIdx; i < wh.length; i++) {
-        const sp = this.worldToScreen(wh[i].x, wh[i].y, camera);
-        if (i === startIdx) ctx.moveTo(sp.x, sp.y);
-        else ctx.lineTo(sp.x, sp.y);
-      }
-      ctx.stroke();
     }
 
     ctx.restore();

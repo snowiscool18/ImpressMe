@@ -12,49 +12,82 @@ import {
 } from '../src/game/aero-physics.js';
 import { AeroGameEngine } from '../src/game/game-engine.js';
 
-test('Orbiting 3rd planet closes an exact Euler two-fixed-center Figure-8 (< 1e-10) while two planets stay fixed', () => {
+test('All 3 orbiting planets (Vesper Figure-8 + small planets Lyra & Nyx) close exact Euler Newtonian orbits (< 1e-10) while 2 stay fixed', () => {
   const planets = createPlanetSystem();
-  const x0 = planets[2].x;
-  const y0 = planets[2].y;
-  const vx0 = planets[2].vx;
-  const vy0 = planets[2].vy;
+  assert.equal(planets.length, 5, 'Expected 2 fixed planets + 1 Figure-8 orbiter + 2 orbiting small planets');
 
-  const totalSimTime = SYSTEM_CONFIG.orbitExactPeriod / SYSTEM_CONFIG.orbitTimeScale;
-  const steps = 16000;
-  const dt = totalSimTime / steps;
+  const verifyOrbit = (planetIdx, exactPeriod, checkFigure8 = false) => {
+    const sys = createPlanetSystem();
+    const p = sys[planetIdx];
+    const x0 = p.x;
+    const y0 = p.y;
+    const vx0 = p.vx;
+    const vy0 = p.vy;
 
-  let visitedLeft = false;
-  let visitedRight = false;
-  for (let i = 0; i < steps; i++) {
-    stepOrbitingPlanet(planets, dt);
-    if (planets[2].x < -1.5) visitedLeft = true;
-    if (planets[2].x > 1.5) visitedRight = true;
-  }
+    const totalSimTime = exactPeriod / SYSTEM_CONFIG.orbitTimeScale;
+    const steps = 16000;
+    const dt = totalSimTime / steps;
 
-  // Two fixed planets never move
-  assert.equal(planets[0].x, -SYSTEM_CONFIG.fixedHalfSeparation);
-  assert.equal(planets[0].y, 0);
-  assert.equal(planets[1].x, SYSTEM_CONFIG.fixedHalfSeparation);
-  assert.equal(planets[1].y, 0);
+    let visitedLeft = false;
+    let visitedRight = false;
+    let visitedTop = false;
+    let visitedBottom = false;
 
-  // Orbiting 3rd planet loops around both fixed planets and returns cleanly
-  assert.ok(visitedLeft && visitedRight, 'Expected orbiting planet to loop around both fixed planets');
-  const closureErr = Math.hypot(planets[2].x - x0, planets[2].y - y0, planets[2].vx - vx0, planets[2].vy - vy0);
-  assert.ok(closureErr < 1e-10, `Expected Euler Figure-8 closure < 1e-10, got ${closureErr}`);
+    for (let i = 0; i < steps; i++) {
+      stepOrbitingPlanet(sys, dt);
+      if (p.x < -1.5) visitedLeft = true;
+      if (p.x > 1.5) visitedRight = true;
+      if (p.y > 0.7) visitedTop = true;
+      if (p.y < -0.7) visitedBottom = true;
+    }
+
+    // Two fixed planets never move
+    assert.equal(sys[0].x, -SYSTEM_CONFIG.fixedHalfSeparation);
+    assert.equal(sys[0].y, 0);
+    assert.equal(sys[1].x, SYSTEM_CONFIG.fixedHalfSeparation);
+    assert.equal(sys[1].y, 0);
+
+    if (checkFigure8) {
+      assert.ok(visitedLeft && visitedRight, 'Expected Vesper to loop around both fixed planets');
+    } else {
+      assert.ok(visitedLeft && visitedRight && visitedTop && visitedBottom, `Expected ${p.id} to encircle both fixed planets`);
+    }
+
+    const closureErr = Math.hypot(p.x - x0, p.y - y0, p.vx - vx0, p.vy - vy0);
+    assert.ok(closureErr < 1e-10, `Expected ${p.id} Euler orbit closure < 1e-10, got ${closureErr}`);
+  };
+
+  verifyOrbit(2, SYSTEM_CONFIG.orbitExactPeriod, true);
+  verifyOrbit(3, SYSTEM_CONFIG.lyraExactPeriod, false);
+  verifyOrbit(4, SYSTEM_CONFIG.nyxExactPeriod, false);
 });
 
-test('Plane gravity sums contributions from ALL THREE planets including the moving 3rd planet', () => {
+test('Plane gravity sums contributions from ALL FIVE planets including Vesper and both small planets (Lyra & Nyx)', () => {
   const planets = createPlanetSystem();
-  // At (0, 0.7), fixed A and B cancel horizontally, while planet C at (0,0) pulls purely -y
-  const gInitial = computePlaneGravity(0, 0.7, planets, 1.0);
-  assert.ok(Math.abs(gInitial.gx) < 1e-12);
-  assert.ok(gInitial.gy < -0.5);
 
-  // Advance orbiting 3rd planet into the +x, +y quadrant -> plane feels net +x pull from planet C!
+  // Compare full 5-planet gravity against subsets excluding each orbiting body to prove every planet pulls the plane
+  const probeX = 0.15;
+  const probeY = 0.65;
+  const gAll = computePlaneGravity(probeX, probeY, planets, 1.0);
+  assert.ok(gAll.mag > 0.5, `Expected strong combined 5-planet gravity, got ${gAll.mag}`);
+
+  for (let i = 0; i < planets.length; i++) {
+    const withoutOne = planets.filter((_, idx) => idx !== i);
+    const gWithout = computePlaneGravity(probeX, probeY, withoutOne, 1.0);
+    const delta = Math.hypot(gAll.gx - gWithout.gx, gAll.gy - gWithout.gy);
+    assert.ok(delta > 0.015, `Expected planet ${planets[i].id} to contribute non-zero gravity, got delta=${delta}`);
+  }
+
+  // Advance orbiting planets and verify dynamic gravity shifts with Vesper, Lyra, and Nyx motion
   for (let i = 0; i < 120; i++) stepOrbitingPlanet(planets, 0.01);
-  assert.ok(planets[2].x > 0.3);
+  assert.ok(planets[2].x > 0.3, 'Vesper should advance into +x');
+  assert.ok(planets[3].y > 0.3, 'Lyra should advance along its clockwise halo');
+  assert.ok(planets[4].y > 0.3, 'Nyx should advance along its counter-clockwise halo');
+
   const gMoved = computePlaneGravity(0, 0.7, planets, 1.0);
-  assert.ok(gMoved.gx > 0.05, `Expected moving planet C to pull plane toward +x, got gx=${gMoved.gx}`);
+  const gStart = computePlaneGravity(0, 0.7, createPlanetSystem(), 1.0);
+  const shift = Math.hypot(gMoved.gx - gStart.gx, gMoved.gy - gStart.gy);
+  assert.ok(shift > 0.1, `Expected moving orbiting planets to shift gravity field, got shift=${shift}`);
 });
 
 test('Aerodynamic lift is strictly perpendicular to relative airflow and drag opposes airflow', () => {
@@ -118,25 +151,40 @@ test('Airfoil stalls above 26 deg AoA and weathercock stability realigns nose in
   assert.ok(Math.abs(lastTel.alpha) < 0.06, `Expected weathercock tail stability to reduce AoA to ~0, got ${lastTel.alpha}`);
 });
 
-test('Universal air permeates the entire arena, compresses near planets, and carries orbiting planet wake', () => {
+test('Universal air permeates the entire arena, compresses near all 5 planets, and carries orbiting planet wakes', () => {
   const planets = createPlanetSystem();
   for (let i = 0; i < 60; i++) {
     stepOrbitingPlanet(planets, 0.02);
-    planets[2].wakeHistory.push({ x: planets[2].x, y: planets[2].y, vx: planets[2].vx, vy: planets[2].vy });
+    for (let idx = 2; idx < planets.length; idx++) {
+      planets[idx].wakeHistory.push({
+        x: planets[idx].x,
+        y: planets[idx].y,
+        vx: planets[idx].vx,
+        vy: planets[idx].vy,
+      });
+    }
   }
 
   const deepSpace = sampleAirfield(3.0, 2.0, planets, 1.0);
   const nearFixed = sampleAirfield(-1.05 + 0.3, 0, planets, 1.0);
-  const tailNode = planets[2].wakeHistory[planets[2].wakeHistory.length - 4];
-  const inWake = sampleAirfield(tailNode.x, tailNode.y, planets, 1.0);
+  const nearLyra = sampleAirfield(planets[3].x + 0.16, planets[3].y, planets, 1.0);
+  const tailVesper = planets[2].wakeHistory[planets[2].wakeHistory.length - 4];
+  const inVesperWake = sampleAirfield(tailVesper.x, tailVesper.y, planets, 1.0);
+  const tailNyx = planets[4].wakeHistory[planets[4].wakeHistory.length - 4];
+  const inNyxWake = sampleAirfield(tailNyx.x, tailNyx.y, planets, 1.0);
 
   assert.ok(deepSpace.rho >= 0.99, `Universal air must exist everywhere, got rho=${deepSpace.rho}`);
-  assert.ok(nearFixed.rho > deepSpace.rho * 1.4, 'Air should compress inside planet atmospheric shell');
-  assert.ok(inWake.wakeStrength > 0.25, `Expected measurable slipstream wake behind orbiting planet, got ${inWake.wakeStrength}`);
+  assert.ok(nearFixed.rho > deepSpace.rho * 1.4, 'Air should compress inside fixed planet atmospheric shell');
+  assert.ok(nearLyra.rho > deepSpace.rho * 1.25, 'Air should compress inside small planet atmospheric shell');
+  assert.ok(inVesperWake.wakeStrength > 0.25, `Expected measurable slipstream wake behind Vesper, got ${inVesperWake.wakeStrength}`);
+  assert.ok(inNyxWake.wakeStrength > 0.2, `Expected measurable slipstream wake behind Nyx, got ${inNyxWake.wakeStrength}`);
 });
 
-test('AeroGameEngine awards score, combo, and time bonus upon flying through active Chrono-Gate', () => {
+test('AeroGameEngine awards score, combo, and time bonus upon flying through active Chrono-Gate with 5 planets active', () => {
   const game = new AeroGameEngine();
+  assert.equal(game.planets.length, 5);
+  assert.equal(game.orbitalTracks.length, 3, 'Expected 3 pre-seeded closed orbital reference tracks');
+
   game.reset('playing');
   const gate = game.activeGate;
   game.plane.x = gate.x;

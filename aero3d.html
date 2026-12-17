@@ -3,15 +3,15 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>AERO-8 — Zero-G Aerodynamic 3-Planet Flight</title>
-  <meta name="description" content="Fly a winged aircraft in zero ambient gravity through universal air and the gravitational fields of two fixed planets and a third planet orbiting in an exact Newtonian Figure-8." />
+  <title>AERO-8 3D — Zero-G Aerodynamic 3-Planet Flight</title>
+  <meta name="description" content="Fly a 6-DOF winged aircraft in 3D zero ambient gravity filled with universal air around two fixed planets and a third planet weaving an exact 3D Newtonian Figure-8." />
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E0B36B' stroke-width='1.8'%3E%3Crect width='24' height='24' rx='5' fill='%230B0C0F' stroke='none'/%3E%3Cpath d='M12 4l6 15-6-3.2L6 19z' fill='%23EFEBE3' stroke='%23E0B36B' stroke-width='1.2'/%3E%3C/svg%3E" />
   <link rel="stylesheet" href="./styles/aero8.css" />
 </head>
 <body data-theme="dark">
-  <main class="stage" aria-label="AERO-8 Zero-G Aerodynamic Flight Arena">
-    <canvas id="spacetime-canvas" aria-hidden="true"></canvas>
-    <canvas id="game-canvas"></canvas>
+  <main class="stage" aria-label="AERO-8 3D Zero-G Aerodynamic Flight Arena">
+    <canvas id="gl3d-canvas"></canvas>
+    <canvas id="hud-canvas" style="pointer-events:none;"></canvas>
   </main>
 
   <!-- Top Flight HUD -->
@@ -31,13 +31,13 @@
       </div>
       <div id="col-timer" class="stat-col">
         <span class="stat-label">Clock</span>
-        <span id="val-timer" class="stat-value font-mono-num">60.0s</span>
+        <span id="val-timer" class="stat-value font-mono-num">65.0s</span>
       </div>
     </div>
 
     <div class="center-bar hud-surface">
-      <h1 class="brand-wordmark font-serif-title">Aero-8</h1>
-      <span class="version-tag" title="2D Edition v2.0.0">v2.0.0</span>
+      <h1 class="brand-wordmark font-serif-title">Aero-8 3D</h1>
+      <span id="app-version-tag" class="version-tag" title="Version 3.0.0">v3.0.0</span>
       <div class="mode-pills" role="group" aria-label="Flight Mode">
         <button id="btn-mode-arcade" class="pill-btn active" type="button">Arcade Run</button>
         <button id="btn-mode-free" class="pill-btn" type="button">Free Flight</button>
@@ -45,12 +45,9 @@
     </div>
 
     <div class="tools-cluster hud-surface" role="toolbar" aria-label="Flight Tools">
-      <button id="btn-vectors" class="icon-btn" type="button" title="Toggle Live Lift / Drag / Thrust / Gravity Vectors (V)">
-        <span>Vectors</span>
-      </button>
-      <button id="btn-physics" class="icon-btn" type="button" title="Atmosphere & Gravity Tuning">
-        <span>Physics</span>
-      </button>
+      <button id="btn-camera" class="icon-btn" type="button" title="Switch 3D Camera (Tab): Chase 3D / Cockpit / Tactical">Chase 3D</button>
+      <button id="btn-vectors" class="icon-btn" type="button" title="Toggle Live 3D Lift / Drag / Thrust / Gravity Vectors (V)">Vectors</button>
+      <button id="btn-physics" class="icon-btn" type="button" title="Atmosphere & Gravity Tuning">Physics</button>
       <span class="divider-v" aria-hidden="true"></span>
       <button id="btn-audio" class="icon-btn" type="button" title="Toggle Engine & Wind Audio (M)" aria-label="Toggle Sound">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
@@ -60,14 +57,15 @@
       </button>
       <button id="btn-theme" class="icon-btn" type="button" title="Switch Theme" aria-label="Switch Theme"></button>
       <button id="btn-restart" class="icon-btn" type="button" title="Restart Run (R)">Reset</button>
+      <a class="icon-btn hide-mobile" href="./" title="Play 2D 5-Planet Edition (v2.1.0)">2D</a>
       <a class="icon-btn hide-mobile" href="./observatory.html" title="Open N-Body Observatory">Observatory</a>
     </div>
   </header>
 
-  <!-- Collapsible Flight Physics Tuning Drawer -->
+  <!-- Collapsible 3D Flight Physics Tuning Drawer -->
   <aside id="physics-drawer" class="physics-drawer hud-surface hidden" aria-label="Flight Physics Tuning">
     <div class="drawer-head">
-      <h2>Flight Physics</h2>
+      <h2>3D Flight Physics</h2>
       <button id="btn-close-physics" class="close-x" type="button" aria-label="Close">&times;</button>
     </div>
     <label class="tune-row">
@@ -79,16 +77,20 @@
       <input id="slider-grav" type="range" min="0.4" max="2.0" step="0.05" value="1.0" />
     </label>
     <label class="toggle-row">
-      <span>Live Force Vectors (V)</span>
+      <span>Invert Pitch (Flight Sim)</span>
+      <input id="toggle-invert" type="checkbox" />
+    </label>
+    <label class="toggle-row">
+      <span>3D Force Vectors (V)</span>
       <input id="toggle-vectors" type="checkbox" />
     </label>
     <label class="toggle-row">
-      <span>Flight Path Predictor</span>
+      <span>3D Flight Path Predictor</span>
       <input id="toggle-predictor" type="checkbox" checked />
     </label>
     <label class="toggle-row">
-      <span>Gravity Potential Contours</span>
-      <input id="toggle-contours" type="checkbox" checked />
+      <span>3D Gravity Well Funnel</span>
+      <input id="toggle-well" type="checkbox" checked />
     </label>
     <div class="vector-legend">
       <span class="legend-dot"><i style="background:#7EC4B5"></i>Lift</span>
@@ -99,21 +101,23 @@
   </aside>
 
   <!-- Title / Launch Overlay -->
-  <section id="overlay-title" class="overlay-backdrop" aria-label="Launch Screen">
+  <section id="overlay-title" class="overlay-backdrop title-dock" aria-label="Launch Screen">
     <div class="hero-card hud-surface">
-      <span class="hero-eyebrow">Zero-G Aerodynamic Flight</span>
-      <h2 class="hero-title font-serif-title">Aero-8</h2>
+      <span class="hero-eyebrow">6-DOF Zero-G Aerodynamic Flight</span>
+      <h2 class="hero-title font-serif-title">Aero-8 3D</h2>
       <p class="hero-copy">
-        Fly an acrobatic wing through zero ambient gravity filled with universal air. Two planets are anchored in place while a third weaves an exact Newtonian Figure-8 around them — all three pull your craft, and real lift, induced drag, weathercock stability, stall separation, and slipstream wakes govern every turn.
+        Pilot a 3D acrobatic jet in zero ambient gravity filled with universal air. Two planets are anchored while a third orbits both in an exact 3D Newtonian Figure-8 — all three pull your craft under real 3D lift, drag, stall, and slipstream wakes.
       </p>
       <div class="key-grid">
-        <div class="key-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span>Pitch Wing</span></div>
-        <div class="key-item"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> <span>Thrust / Brake</span></div>
-        <div class="key-item"><kbd>Shift</kbd> / <kbd>Space</kbd> <span>Afterburner</span></div>
+        <div class="key-item"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> <span>Pitch</span></div>
+        <div class="key-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span>Roll</span></div>
+        <div class="key-item"><kbd>Q</kbd><kbd>E</kbd> <span>Yaw Rudder</span></div>
+        <div class="key-item"><kbd>Shift</kbd> / <kbd>C</kbd> <span>Boost / Brake</span></div>
+        <div class="key-item"><kbd>Tab</kbd> <span>3D Camera</span></div>
         <div class="key-item"><kbd>V</kbd> <span>Force Vectors</span></div>
       </div>
       <div class="hero-actions">
-        <button id="btn-start-arcade" class="cta-primary" type="button">Launch Arcade Run</button>
+        <button id="btn-start-arcade" class="cta-primary" type="button">Launch 3D Flight</button>
         <button id="btn-start-free" class="cta-secondary" type="button">Free Flight</button>
       </div>
     </div>
@@ -144,11 +148,13 @@
     </div>
   </section>
 
-  <!-- Touch Flight Controls (Mobile / Tablet) -->
+  <!-- Touch 3D Flight Controls (Mobile / Tablet) -->
   <div id="touch-controls" class="touch-controls" aria-label="Touch Flight Controls">
     <div class="touch-group">
-      <button id="touch-left" class="touch-btn hud-surface" type="button">PITCH ↺</button>
-      <button id="touch-right" class="touch-btn hud-surface" type="button">PITCH ↻</button>
+      <button id="touch-left" class="touch-btn hud-surface" type="button">ROLL ↺</button>
+      <button id="touch-up" class="touch-btn hud-surface" type="button">UP</button>
+      <button id="touch-down" class="touch-btn hud-surface" type="button">DN</button>
+      <button id="touch-right" class="touch-btn hud-surface" type="button">ROLL ↻</button>
     </div>
     <div class="touch-group">
       <button id="touch-brake" class="touch-btn hud-surface" type="button">BRAKE</button>
@@ -160,13 +166,11 @@
   <footer class="avionics-dock hud-surface" aria-label="Flight Avionics">
     <div class="gauge-cell">
       <span class="stat-label">Airspeed</span>
-      <span id="val-airspeed" class="gauge-val font-mono-num">120 kt</span>
+      <span id="val-airspeed" class="gauge-val font-mono-num">132 kt</span>
     </div>
     <div class="gauge-cell">
       <span class="stat-label">AoA <span style="text-transform:none">α</span></span>
-      <span class="gauge-val font-mono-num">
-        <span id="val-aoa">+0°</span>
-      </span>
+      <span class="gauge-val font-mono-num"><span id="val-aoa">+0°</span></span>
     </div>
     <div class="gauge-cell">
       <span class="stat-label">3-Body g</span>
@@ -193,6 +197,6 @@
     <span id="flag-wake" class="status-flag wake font-mono-num">WAKE</span>
   </footer>
 
-  <script type="module" src="./src/game/game-main.js"></script>
+  <script type="module" src="./src/game3d/main3d.js"></script>
 </body>
 </html>

@@ -346,10 +346,10 @@ class Aero8App {
     this.spacetime.resize(w, h, dpr);
     this.renderer.resize(w, h, dpr);
 
-    // Ensure full horizontal Figure-8 span [-2.3, +2.3] fits cleanly on narrow & wide screens
+    // Ensure full 5-planet span (including Nyx's ±1.95 x, ±1.64 y confocal halo) fits cleanly with HUD clearance
     const aspect = w / Math.max(1, h);
-    const minZoomForWidth = 2.68 / Math.max(0.75, aspect);
-    this.baseZoom = Math.max(1.85, minZoomForWidth);
+    const minZoomForWidth = 2.82 / Math.max(0.75, aspect);
+    this.baseZoom = Math.max(2.12, minZoomForWidth);
     this.camera.zoom = this.baseZoom;
   }
 
@@ -386,7 +386,7 @@ class Aero8App {
     this.camera.x += (targetCamX - this.camera.x) * Math.min(1, rawDt * 4.5) + shakeX;
     this.camera.y += (targetCamY - this.camera.y) * Math.min(1, rawDt * 4.5) + shakeY;
 
-    // Render WebGL2 spacetime potential contours for all 3 planets
+    // Render WebGL2 spacetime potential contours for all 5 planets
     const shaderBodies = this.game.planets.map((p) => ({
       x: p.x,
       y: p.y,

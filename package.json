@@ -1,7 +1,7 @@
 {
   "name": "aphelion",
-  "version": "3.0.0",
-  "description": "AERO-8 3D/2D zero-G aerodynamic three-planet Figure-8 flight game and APHELION symplectic gravitational observatory.",
+  "version": "2.1.0",
+  "description": "AERO-8 2D five-planet zero-G aerodynamic flight game, AERO-8 3D edition, and APHELION symplectic gravitational observatory.",
   "type": "module",
   "scripts": {
     "start": "node server.js",

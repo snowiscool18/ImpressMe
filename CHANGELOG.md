@@ -4,6 +4,19 @@ All notable changes to **ImpressMe / APHELION / AERO-8** are documented in this 
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [2.1.0] - 2026-12-17
+
+### Changed
+- **Restored AERO-8 2D as Primary Experience (`/` — `index.html`)**: Brought back the top-down 2D zero-G aerodynamic flight game as the root application while preserving **AERO-8 3D (`v3.0.0`)** at `/aero3d.html` (and `/observatory.html` for **APHELION `v1.0.0`**), with a `302` redirect from `/aero2d.html` to `/`.
+
+### Added
+- **Two Orbiting Small Gravitating Planets (`Lyra` & `Nyx`)**: Expanded the 2D Euler two-fixed-center Newtonian system from 3 planets to **5 planets**:
+  - `Solis` & `Caelum` remain anchored at $(\pm 1.05, 0)$ and `Vesper` continues its exact Newtonian Figure-8 orbit.
+  - `Lyra` (emerald-jade, $x_0 = -1.72, v_{y0} = 1.59508795677251, T = 7.59009316946790$) orbits clockwise on an exact closed Newtonian confocal halo (closure $< 2 \times 10^{-11}$).
+  - `Nyx` (pearl-ochre, $x_0 = +1.95, v_{y0} = 1.36500837479032, T = 9.74879506234921$) orbits counter-clockwise on an exact closed Newtonian confocal halo (closure $< 6 \times 10^{-12}$).
+  - All 5 planets contribute real Newtonian gravity (`5-Body g`), compress universal air density inside their atmospheric graze envelopes, distort live WebGL2 spacetime potential contours, and all 3 orbiters trail real aerodynamic slipstream wakes and dynamic Wake Chrono-Gates.
+- **5-Planet Physics Test Coverage**: Expanded `tests/aero.test.mjs` to verify $< 10^{-10}$ full-period orbital closure for `Vesper`, `Lyra`, and `Nyx` plus verified non-zero gravitational pull and slipstream wakes from both new small planets.
+
 ## [3.0.0] - 2026-12-17
 
 ### Added

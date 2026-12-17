@@ -15,16 +15,16 @@ export function wrapAngle(a) {
 export function createPlanetSystem() {
   return PLANET_DEFS.map((def) => ({
     ...def,
-    vx: def.fixed ? 0 : SYSTEM_CONFIG.orbitInitialVx,
-    vy: def.fixed ? 0 : SYSTEM_CONFIG.orbitInitialVy,
+    vx: def.fixed ? 0 : (def.vx0 ?? 0),
+    vy: def.fixed ? 0 : (def.vy0 ?? 0),
     trail: [],
-    maxTrail: 360,
-    wakeHistory: [], // Stores recent positions & velocities to synthesize aerodynamic slipstream wake
+    maxTrail: def.isSmall ? 240 : 360,
+    wakeHistory: [],
   }));
 }
 
 /**
- * Exact Newtonian gravitational acceleration on the orbiting 3rd planet
+ * Exact Newtonian gravitational acceleration on an orbiting planet
  * exerted by the two fixed planets (Euler's two-fixed-center problem).
  */
 export function computeOrbiterAccel(x, y) {
@@ -48,33 +48,36 @@ export function computeOrbiterAccel(x, y) {
 }
 
 /**
- * Advance the orbiting 3rd planet by `dt` using 4th-order Yoshida symplectic integration
- * so its Figure-8 orbit around the two fixed planets never decays or drifts.
+ * Advance every non-fixed orbiting planet (Vesper Figure-8 + Lyra & Nyx small halo planets)
+ * by `dt` using 4th-order Yoshida symplectic integration so all orbits stay exact forever.
  */
 export function stepOrbitingPlanet(planets, dt) {
-  const orb = planets[2];
-  if (!orb || orb.fixed) return;
-
   const scaledDt = dt * SYSTEM_CONFIG.orbitTimeScale;
-  let x = orb.x;
-  let y = orb.y;
-  let vx = orb.vx;
-  let vy = orb.vy;
 
-  for (let s = 0; s < 3; s++) {
-    x += vx * YOSHIDA_C[s] * scaledDt;
-    y += vy * YOSHIDA_C[s] * scaledDt;
-    const { ax, ay } = computeOrbiterAccel(x, y);
-    vx += ax * YOSHIDA_D[s] * scaledDt;
-    vy += ay * YOSHIDA_D[s] * scaledDt;
+  for (let i = 0; i < planets.length; i++) {
+    const orb = planets[i];
+    if (!orb || orb.fixed) continue;
+
+    let x = orb.x;
+    let y = orb.y;
+    let vx = orb.vx;
+    let vy = orb.vy;
+
+    for (let s = 0; s < 3; s++) {
+      x += vx * YOSHIDA_C[s] * scaledDt;
+      y += vy * YOSHIDA_C[s] * scaledDt;
+      const { ax, ay } = computeOrbiterAccel(x, y);
+      vx += ax * YOSHIDA_D[s] * scaledDt;
+      vy += ay * YOSHIDA_D[s] * scaledDt;
+    }
+    x += vx * YOSHIDA_C[3] * scaledDt;
+    y += vy * YOSHIDA_C[3] * scaledDt;
+
+    orb.x = x;
+    orb.y = y;
+    orb.vx = vx;
+    orb.vy = vy;
   }
-  x += vx * YOSHIDA_C[3] * scaledDt;
-  y += vy * YOSHIDA_C[3] * scaledDt;
-
-  orb.x = x;
-  orb.y = y;
-  orb.vx = vx;
-  orb.vy = vy;
 }
 
 /**

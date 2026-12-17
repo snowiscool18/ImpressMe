@@ -102,16 +102,28 @@ export class AeroGameEngine {
   }
 
   _seedFigure8Guide() {
-    // Compute one closed Figure-8 reference loop for subtle dotted orbital track rendering
-    const ghost = createPlanetSystem();
-    const pts = [];
-    const steps = 180;
-    const dt = (SYSTEM_CONFIG.orbitExactPeriod / SYSTEM_CONFIG.orbitTimeScale) / steps;
-    for (let i = 0; i <= steps; i++) {
-      pts.push({ x: ghost[2].x, y: ghost[2].y });
-      stepOrbitingPlanet(ghost, dt);
+    // Compute exact closed Newtonian reference loops for Vesper (Figure-8) and Lyra/Nyx (small halo orbits)
+    this.orbitalTracks = [];
+    const basePlanets = createPlanetSystem();
+    for (let idx = 0; idx < basePlanets.length; idx++) {
+      const def = basePlanets[idx];
+      if (def.fixed || !def.orbitPeriod) continue;
+      const ghost = createPlanetSystem();
+      const pts = [];
+      const steps = 160;
+      const dt = (def.orbitPeriod / SYSTEM_CONFIG.orbitTimeScale) / steps;
+      for (let i = 0; i <= steps; i++) {
+        pts.push({ x: ghost[idx].x, y: ghost[idx].y });
+        stepOrbitingPlanet(ghost, dt);
+      }
+      this.orbitalTracks.push({
+        planetId: def.id,
+        color: def.atmoColor,
+        isSmall: Boolean(def.isSmall),
+        points: pts,
+      });
     }
-    this.figure8Track = pts;
+    this.figure8Track = this.orbitalTracks[0] ? this.orbitalTracks[0].points : [];
   }
 
   _buildGateSpec(seqIndex) {
@@ -120,67 +132,61 @@ export class AeroGameEngine {
     const d = SYSTEM_CONFIG.fixedHalfSeparation;
 
     if (kindIdx === 0) {
-      // Gravity Slingshot Gate curving around Planet B (Right)
       const angle = (seqIndex * 1.15) % (Math.PI * 2);
       const r = 0.62;
-      const x = d + Math.cos(angle) * r;
-      const y = Math.sin(angle) * r;
       return {
         kind: 'slingshot',
         label: 'SLINGSHOT',
-        x,
-        y,
+        x: d + Math.cos(angle) * r,
+        y: Math.sin(angle) * r,
         angle: angle + Math.PI / 2,
         radius: 0.25,
-        followOrbiter: false,
+        followPlanetIdx: -1,
         pulse: 0,
       };
     }
 
     if (kindIdx === 1) {
-      // Saddle Crossing Gate right near the Figure-8 intersection (watch out for Vesper!)
-      const jitterX = Math.sin(seqIndex * 2.1) * 0.22;
-      const jitterY = Math.cos(seqIndex * 1.7) * 0.24;
       return {
         kind: 'saddle',
         label: 'SADDLE PASS',
-        x: jitterX,
-        y: jitterY,
-        angle: (seqIndex % 2 === 0 ? 0.65 : -0.65),
+        x: Math.sin(seqIndex * 2.1) * 0.22,
+        y: Math.cos(seqIndex * 1.7) * 0.24,
+        angle: seqIndex % 2 === 0 ? 0.65 : -0.65,
         radius: 0.26,
-        followOrbiter: false,
+        followPlanetIdx: -1,
         pulse: 0,
       };
     }
 
     if (kindIdx === 2) {
-      // Gravity Slingshot Gate curving around Planet A (Left)
       const angle = ((seqIndex * 1.37) + 1.1) % (Math.PI * 2);
       const r = 0.62;
-      const x = -d + Math.cos(angle) * r;
-      const y = Math.sin(angle) * r;
       return {
         kind: 'slingshot',
         label: 'SLINGSHOT',
-        x,
-        y,
+        x: -d + Math.cos(angle) * r,
+        y: Math.sin(angle) * r,
         angle: angle + Math.PI / 2,
         radius: 0.25,
-        followOrbiter: false,
+        followPlanetIdx: -1,
         pulse: 0,
       };
     }
 
-    // Dynamic Chaser Gate riding in the wake of the orbiting 3rd planet!
+    // Dynamic Chaser Gate riding in the wake of Vesper, Lyra, or Nyx!
+    const orbIndices = [2, 3, 4];
+    const targetIdx = orbIndices[Math.floor(seqIndex / 4) % orbIndices.length];
+    const host = this.planets[targetIdx] || this.planets[2];
     return {
       kind: 'chaser',
-      label: 'WAKE GATE',
-      x: this.planets[2].x,
-      y: this.planets[2].y,
+      label: `${host.id.toUpperCase()} WAKE`,
+      x: host.x,
+      y: host.y,
       angle: 0,
       radius: 0.27,
-      followOrbiter: true,
-      wakeOffset: 0.44,
+      followPlanetIdx: targetIdx,
+      wakeOffset: host.isSmall ? 0.34 : 0.44,
       pulse: 0,
     };
   }
@@ -195,17 +201,14 @@ export class AeroGameEngine {
   }
 
   _updateGatePositions(dt) {
-    const orb = this.planets[2];
-    const orbSpeed = Math.hypot(orb.vx, orb.vy) || 1;
-    const backX = -orb.vx / orbSpeed;
-    const backY = -orb.vy / orbSpeed;
-
     for (const gate of [this.activeGate, this.nextGate]) {
       if (!gate) continue;
       gate.pulse += dt * 3.2;
-      if (gate.followOrbiter) {
-        gate.x = orb.x + backX * gate.wakeOffset;
-        gate.y = orb.y + backY * gate.wakeOffset;
+      if (gate.followPlanetIdx >= 0 && this.planets[gate.followPlanetIdx]) {
+        const orb = this.planets[gate.followPlanetIdx];
+        const spd = Math.hypot(orb.vx, orb.vy) || 1;
+        gate.x = orb.x - (orb.vx / spd) * gate.wakeOffset;
+        gate.y = orb.y - (orb.vy / spd) * gate.wakeOffset;
         gate.angle = Math.atan2(orb.vy, orb.vx);
       }
     }
@@ -223,7 +226,6 @@ export class AeroGameEngine {
     this.totalTime += dt;
     this.screenShake = Math.max(0, this.screenShake - dt * 2.8);
 
-    // 1. Always step the orbiting 3rd planet smoothly (even on title screen for living attract mode!)
     const subSteps = 4;
     const subDt = dt / subSteps;
 
@@ -243,15 +245,18 @@ export class AeroGameEngine {
         }
       }
 
-      // Record orbiting planet trail & slipstream wake nodes
-      const orb = this.planets[2];
-      const lastTr = orb.trail[orb.trail.length - 1];
-      if (!lastTr || Math.hypot(orb.x - lastTr.x, orb.y - lastTr.y) > 0.025) {
-        orb.trail.push({ x: orb.x, y: orb.y });
-        if (orb.trail.length > orb.maxTrail) orb.trail.shift();
+      // Record trails & slipstream wake nodes for ALL orbiting planets (Vesper, Lyra, Nyx)
+      for (let i = 0; i < this.planets.length; i++) {
+        const orb = this.planets[i];
+        if (orb.fixed) continue;
+        const lastTr = orb.trail[orb.trail.length - 1];
+        if (!lastTr || Math.hypot(orb.x - lastTr.x, orb.y - lastTr.y) > 0.025) {
+          orb.trail.push({ x: orb.x, y: orb.y });
+          if (orb.trail.length > orb.maxTrail) orb.trail.shift();
+        }
+        orb.wakeHistory.push({ x: orb.x, y: orb.y, vx: orb.vx, vy: orb.vy });
+        if (orb.wakeHistory.length > (orb.isSmall ? 28 : 42)) orb.wakeHistory.shift();
       }
-      orb.wakeHistory.push({ x: orb.x, y: orb.y, vx: orb.vx, vy: orb.vy });
-      if (orb.wakeHistory.length > 42) orb.wakeHistory.shift();
 
       this.telemetry = latestTel;
       this._updateGatePositions(dt);

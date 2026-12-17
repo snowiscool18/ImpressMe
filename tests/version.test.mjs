@@ -14,7 +14,9 @@ test('Semantic version stays synchronized across package.json, src/version.js, a
 
   assert.match(pkg.version, /^\d+\.\d+\.\d+$/, 'package.json version must be valid SemVer');
   assert.equal(APP_VERSION, pkg.version, 'src/version.js APP_VERSION must match package.json');
-  assert.equal(EDITIONS.aero3d.version, pkg.version);
+  assert.equal(EDITIONS.aero2d.version, pkg.version);
+  assert.equal(EDITIONS.aero2d.path, '/');
+  assert.equal(EDITIONS.aero3d.path, '/aero3d.html');
   assert.ok(html.includes(`>v${pkg.version}</span>`), `index.html version badge must display v${pkg.version}`);
   assert.ok(changelog.includes(`## [${pkg.version}]`), `CHANGELOG.md must contain section for [${pkg.version}]`);
 });

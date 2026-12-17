@@ -68,19 +68,19 @@ async function bundlePage({ htmlFile, cssFile, entryScript, modules, outFile }) 
 }
 
 export async function buildStandaloneAll() {
-  const aero3d = await bundlePage({
-    htmlFile: 'index.html',
-    cssFile: 'styles/aero8.css',
-    entryScript: 'src/game3d/main3d.js',
-    modules: AERO3D_MODULES,
-    outFile: 'index.html',
-  });
   const aero2d = await bundlePage({
-    htmlFile: 'aero2d.html',
+    htmlFile: 'index.html',
     cssFile: 'styles/aero8.css',
     entryScript: 'src/game/game-main.js',
     modules: AERO2D_MODULES,
-    outFile: 'aero2d.html',
+    outFile: 'index.html',
+  });
+  const aero3d = await bundlePage({
+    htmlFile: 'aero3d.html',
+    cssFile: 'styles/aero8.css',
+    entryScript: 'src/game3d/main3d.js',
+    modules: AERO3D_MODULES,
+    outFile: 'aero3d.html',
   });
   const obs = await bundlePage({
     htmlFile: 'observatory.html',
@@ -89,7 +89,7 @@ export async function buildStandaloneAll() {
     modules: OBSERVATORY_MODULES,
     outFile: 'observatory.html',
   });
-  return [aero3d, aero2d, obs];
+  return [aero2d, aero3d, obs];
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

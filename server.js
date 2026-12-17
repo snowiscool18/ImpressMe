@@ -18,7 +18,7 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-const ALLOWED_ROOTS = new Set(['index.html', 'aero2d.html', 'observatory.html', 'styles', 'src', 'dist']);
+const ALLOWED_ROOTS = new Set(['index.html', 'aero3d.html', 'observatory.html', 'styles', 'src', 'dist']);
 
 const pkgRaw = await fs.readFile(path.join(__dirname, 'package.json'), 'utf8');
 const { name: APP_NAME, version: APP_VERSION } = JSON.parse(pkgRaw);
@@ -46,12 +46,18 @@ const server = http.createServer(async (req, res) => {
           version: APP_VERSION,
           revision: process.env.K_REVISION || 'local',
           editions: {
-            aero3d: { path: '/', version: APP_VERSION },
-            aero2d: { path: '/aero2d.html', version: '2.0.0' },
+            aero2d: { path: '/', version: APP_VERSION },
+            aero3d: { path: '/aero3d.html', version: '3.0.0' },
             observatory: { path: '/observatory.html', version: '1.0.0' },
           },
         })
       );
+      return;
+    }
+
+    if (reqPath === '/aero2d.html') {
+      res.writeHead(302, { Location: '/' });
+      res.end();
       return;
     }
 
