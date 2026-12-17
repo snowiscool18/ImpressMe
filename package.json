@@ -4,6 +4,7 @@
   "description": "Symplectic N-body gravitational observatory, WebGL2 spacetime renderer, and polyphonic orbital instrument.",
   "type": "module",
   "scripts": {
+    "start": "node server.js",
     "dev": "node scripts/dev-server.mjs",
     "test": "node --test tests/*.test.mjs",
     "build": "node scripts/build-standalone.mjs"
