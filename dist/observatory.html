@@ -1,0 +1,5083 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>APHELION — Symplectic Gravitational Observatory</title>
+  <meta name="description" content="Real-time 4th-order Yoshida symplectic N-body astrophysics studio with GPU spacetime potential contours, Roche equipotentials, gravitational lensing, and physical-modeling orbital harmonics." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E0B36B' stroke-width='1.8'%3E%3Crect width='24' height='24' rx='5' fill='%230B0C0F' stroke='none'/%3E%3Cellipse cx='12' cy='12' rx='9' ry='4.2' transform='rotate(-24 12 12)'/%3E%3Ccircle cx='12' cy='12' r='2.3' fill='%23E0B36B' stroke='none'/%3E%3Ccircle cx='19' cy='8.8' r='1.6' fill='%23EFEBE3' stroke='none'/%3E%3C/svg%3E" />
+  <style>
+/* APHELION — Swiss Horological & Astronomical Observatory Design System */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  -webkit-font-smoothing: antialiased;
+  user-select: none;
+  touch-action: none;
+}
+
+body[data-theme="dark"] {
+  --aph-bg: #0b0c0f;
+  --aph-panel: rgba(15, 16, 21, 0.8);
+  --aph-panel-solid: #12141a;
+  --aph-panel-hover: rgba(255, 248, 236, 0.075);
+  --aph-border: rgba(235, 224, 206, 0.13);
+  --aph-border-strong: rgba(235, 224, 206, 0.24);
+  --aph-highlight: inset 0 1px 0 rgba(255, 248, 236, 0.06);
+  --aph-ink: #efebe3;
+  --aph-muted: #9b958b;
+  --aph-accent: #e0b36b;
+  --aph-accent-soft: rgba(224, 179, 107, 0.16);
+  --aph-accent-ink: #14110d;
+  --aph-sage: #7ec4b5;
+  --aph-warn: #e39056;
+  --aph-danger: #e26d60;
+  --aph-shadow: 0 12px 32px rgba(0, 0, 0, 0.45);
+}
+
+body[data-theme="light"] {
+  --aph-bg: #f4f0e8;
+  --aph-panel: rgba(248, 244, 236, 0.86);
+  --aph-panel-solid: #f7f3eb;
+  --aph-panel-hover: rgba(48, 40, 30, 0.065);
+  --aph-border: rgba(54, 46, 36, 0.15);
+  --aph-border-strong: rgba(54, 46, 36, 0.28);
+  --aph-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.65);
+  --aph-ink: #1f1b17;
+  --aph-muted: #655d52;
+  --aph-accent: #8f5623;
+  --aph-accent-soft: rgba(143, 86, 35, 0.12);
+  --aph-accent-ink: #faf6ee;
+  --aph-sage: #247868;
+  --aph-warn: #b65e22;
+  --aph-danger: #b53a2e;
+  --aph-shadow: 0 10px 28px rgba(42, 34, 24, 0.12);
+}
+
+body {
+  background: var(--aph-bg);
+  color: var(--aph-ink);
+}
+
+/* Stacked full-bleed canvases */
+.stage {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+
+.stage canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+#overlay-canvas {
+  cursor: crosshair;
+}
+
+#overlay-canvas.is-panning {
+  cursor: grabbing;
+}
+
+/* Editorial typography helpers */
+.font-serif-title {
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+}
+
+.font-mono-num {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Shared translucent observatory surface */
+.obs-surface {
+  background: var(--aph-panel);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--aph-border);
+  box-shadow: var(--aph-shadow), var(--aph-highlight);
+}
+
+/* Top Floating Bar */
+.top-bar {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  pointer-events: none;
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.top-bar > * {
+  pointer-events: auto;
+}
+
+.brand-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 13px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.brand-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--aph-ink);
+  margin: 0;
+  line-height: 1;
+}
+
+.brand-mark {
+  width: 18px;
+  height: 18px;
+  color: var(--aph-accent);
+  flex-shrink: 0;
+}
+
+/* Preset Navigation Strip */
+.preset-strip {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  padding: 4px;
+  border-radius: 10px;
+  overflow-x: auto;
+  max-width: 100%;
+  scrollbar-width: none;
+}
+
+.preset-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.preset-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--aph-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 10px;
+  border-radius: 7px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: color 0.16s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.preset-btn:hover {
+  color: var(--aph-ink);
+  background: var(--aph-panel-hover);
+}
+
+.preset-btn.active {
+  background: var(--aph-accent);
+  color: var(--aph-accent-ink);
+  font-weight: 600;
+}
+
+/* Transport Controls Cluster */
+.transport-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  flex-shrink: 0;
+}
+
+.icon-btn {
+  appearance: none;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--aph-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  height: 30px;
+  min-width: 30px;
+  padding: 0 8px;
+  border-radius: 7px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+
+.icon-btn:hover {
+  background: var(--aph-panel-hover);
+}
+
+.icon-btn.active {
+  background: var(--aph-accent-soft);
+  border-color: var(--aph-border-strong);
+  color: var(--aph-accent);
+}
+
+.icon-btn.accent-solid {
+  background: var(--aph-accent);
+  color: var(--aph-accent-ink);
+  font-weight: 600;
+}
+
+.icon-btn svg {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+}
+
+.divider-v {
+  width: 1px;
+  height: 18px;
+  background: var(--aph-border);
+  margin: 0 2px;
+}
+
+/* Caption Card (Bottom-Left) */
+.caption-card {
+  position: fixed;
+  left: 14px;
+  bottom: 72px;
+  z-index: 15;
+  max-width: 320px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  pointer-events: auto;
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.caption-header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 3px;
+}
+
+.caption-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--aph-ink);
+  margin: 0;
+}
+
+.caption-sub {
+  font-size: 12px;
+  color: var(--aph-accent);
+  margin: 0 0 4px 0;
+  font-weight: 500;
+}
+
+.caption-desc {
+  font-size: 12px;
+  color: var(--aph-muted);
+  margin: 0 0 6px 0;
+  line-height: 1.4;
+}
+
+.caption-hint {
+  font-size: 12px;
+  color: var(--aph-muted);
+  border-top: 1px solid var(--aph-border);
+  padding-top: 6px;
+  margin: 0;
+  opacity: 0.9;
+}
+
+.caption-close {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--aph-muted);
+  cursor: pointer;
+  padding: 2px 4px;
+  font-size: 14px;
+  line-height: 1;
+  border-radius: 4px;
+}
+
+.caption-close:hover {
+  color: var(--aph-ink);
+  background: var(--aph-panel-hover);
+}
+
+/* Bottom Action Dock */
+.bottom-dock {
+  position: fixed;
+  left: 50%;
+  bottom: 14px;
+  transform: translateX(-50%);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 12px;
+  max-width: calc(100vw - 28px);
+  overflow-x: auto;
+  scrollbar-width: none;
+  transition: opacity 0.28s ease, transform 0.28s ease;
+}
+
+.bottom-dock::-webkit-scrollbar {
+  display: none;
+}
+
+.dock-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.swatch-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.drift-badge {
+  font-size: 12px;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: var(--aph-panel-hover);
+  color: var(--aph-sage);
+}
+
+.drift-badge.warn {
+  color: var(--aph-warn);
+}
+
+.drift-badge.danger {
+  color: var(--aph-danger);
+}
+
+/* Right-Side Scientific Telemetry Drawer */
+.telemetry-drawer {
+  position: fixed;
+  top: 60px;
+  right: 14px;
+  bottom: 72px;
+  width: 316px;
+  max-width: calc(100vw - 28px);
+  z-index: 25;
+  border-radius: 12px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  transition: opacity 0.24s ease, transform 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.telemetry-drawer.hidden {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateX(18px);
+}
+
+.drawer-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 11px 14px;
+  border-bottom: 1px solid var(--aph-border);
+  flex-shrink: 0;
+}
+
+.drawer-title {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--aph-ink);
+  margin: 0;
+}
+
+.drawer-body {
+  padding: 10px 13px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--aph-border-strong) transparent;
+}
+
+.drawer-body::-webkit-scrollbar {
+  width: 5px;
+}
+
+.drawer-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.drawer-body::-webkit-scrollbar-thumb {
+  background: var(--aph-border-strong);
+  border-radius: 99px;
+}
+
+.drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--aph-border);
+}
+
+.drawer-section:last-child {
+  border-bottom: none;
+  padding-bottom: 0;
+}
+
+.section-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--aph-muted);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.segmented {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  padding: 3px;
+  border-radius: 8px;
+  background: var(--aph-panel-hover);
+  border: 1px solid var(--aph-border);
+}
+
+.seg-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--aph-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 4px;
+  border-radius: 6px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.seg-btn:hover {
+  color: var(--aph-ink);
+}
+
+.seg-btn.active {
+  background: var(--aph-accent);
+  color: var(--aph-accent-ink);
+  font-weight: 600;
+}
+
+.metrics-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 10px;
+}
+
+.metric-item {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.metric-key {
+  font-size: 12px;
+  color: var(--aph-muted);
+}
+
+.metric-val {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--aph-ink);
+}
+
+.metric-val.good {
+  color: var(--aph-sage);
+}
+
+.metric-val.warn {
+  color: var(--aph-warn);
+}
+
+.metric-val.danger {
+  color: var(--aph-danger);
+}
+
+.sparkline-wrap {
+  width: 100%;
+  height: 54px;
+  border-radius: 8px;
+  border: 1px solid var(--aph-border);
+  background: var(--aph-panel-hover);
+  overflow: hidden;
+  position: relative;
+}
+
+.sparkline-wrap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.control-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--aph-ink);
+}
+
+.control-row input[type="range"] {
+  flex: 1;
+  accent-color: var(--aph-accent);
+  cursor: pointer;
+}
+
+.control-row input[type="checkbox"] {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 32px;
+  height: 18px;
+  border-radius: 99px;
+  background: var(--aph-panel-hover);
+  border: 1px solid var(--aph-border-strong);
+  position: relative;
+  cursor: pointer;
+  transition: background-color 0.18s ease, border-color 0.18s ease;
+  flex-shrink: 0;
+}
+
+.control-row input[type="checkbox"]::after {
+  content: "";
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--aph-muted);
+  transition: transform 0.18s ease, background-color 0.18s ease;
+}
+
+.control-row input[type="checkbox"]:checked {
+  background: var(--aph-accent);
+  border-color: var(--aph-accent);
+}
+
+.control-row input[type="checkbox"]:checked::after {
+  transform: translateX(14px);
+  background: var(--aph-accent-ink);
+}
+
+.action-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mini-btn {
+  appearance: none;
+  border: 1px solid var(--aph-border);
+  background: var(--aph-panel-hover);
+  color: var(--aph-ink);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 5px 9px;
+  border-radius: 7px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.mini-btn:hover {
+  border-color: var(--aph-border-strong);
+}
+
+.mini-btn.active {
+  background: var(--aph-accent-soft);
+  border-color: var(--aph-accent);
+  color: var(--aph-accent);
+}
+
+.mini-btn.danger:hover {
+  border-color: var(--aph-danger);
+  color: var(--aph-danger);
+}
+
+/* Zen Mode hides all chrome except tiny restore button */
+body.zen-mode .top-bar,
+body.zen-mode .bottom-dock,
+body.zen-mode .caption-card,
+body.zen-mode .telemetry-drawer {
+  opacity: 0;
+  pointer-events: none;
+  transform: translateY(-6px);
+}
+
+.zen-restore {
+  position: fixed;
+  top: 14px;
+  right: 14px;
+  z-index: 30;
+  display: none;
+  padding: 6px 11px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--aph-ink);
+  cursor: pointer;
+}
+
+body.zen-mode .zen-restore {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* Status Toast for Mergers / Roche / Reverse */
+.event-toast {
+  position: fixed;
+  top: 64px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-8px);
+  z-index: 22;
+  padding: 6px 14px;
+  border-radius: 9px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--aph-ink);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s ease, transform 0.25s ease;
+  white-space: nowrap;
+}
+
+.event-toast.visible {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Responsive mobile layout (< 760px) */
+@media (max-width: 760px) {
+  .top-bar {
+    top: 10px;
+    left: 10px;
+    right: 10px;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  .brand-pill {
+    order: 1;
+    padding: 6px 10px;
+  }
+
+  .transport-bar {
+    order: 2;
+  }
+
+  .preset-strip {
+    order: 3;
+    width: 100%;
+  }
+
+  .caption-card {
+    display: none;
+  }
+
+  .bottom-dock {
+    bottom: 10px;
+    max-width: calc(100vw - 20px);
+  }
+
+  .telemetry-drawer {
+    top: auto;
+    left: 10px;
+    right: 10px;
+    bottom: 64px;
+    width: auto;
+    max-height: 54vh;
+  }
+
+  .btn-label-desktop {
+    display: none;
+  }
+}
+
+  </style>
+</head>
+<body data-theme="dark">
+  <main class="stage" aria-label="Interactive N-Body Gravitational Observatory">
+    <canvas id="spacetime-canvas" aria-hidden="true"></canvas>
+    <canvas id="overlay-canvas"></canvas>
+  </main>
+
+  <!-- Top Floating Navigation & Transport Bar -->
+  <header class="top-bar">
+    <div class="brand-pill obs-surface">
+      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+        <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-24 12 12)" />
+        <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
+        <circle cx="19.8" cy="8.5" r="1.7" fill="currentColor" stroke="none" />
+      </svg>
+      <h1 class="brand-title font-serif-title">Aphelion</h1>
+    </div>
+
+    <nav id="preset-strip" class="preset-strip obs-surface" aria-label="Celestial Presets"></nav>
+
+    <div class="transport-bar obs-surface" role="toolbar" aria-label="Simulation Transport">
+      <button id="btn-play" class="icon-btn" type="button" title="Pause / Resume (Space)" aria-label="Pause or Resume"></button>
+      <button id="btn-reverse" class="icon-btn" type="button" title="Reverse Time (R) — Symplectic Rewind" aria-label="Reverse Time">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M7.5 3.5L3 8l4.5 4.5M13 3.5L8.5 8 13 12.5" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+      <span class="divider-v" aria-hidden="true"></span>
+      <button id="btn-audio" class="icon-btn" type="button" title="Toggle Orbital Harmonics (M)" aria-label="Toggle Sound">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M2.5 6.2h2.6L8.8 3.2v9.6L5.1 9.8H2.5z" stroke-linejoin="round" />
+          <path d="M11.2 5.4a3.6 3.6 0 0 1 0 5.2M13 3.6a6 6 0 0 1 0 8.8" stroke-linecap="round" />
+        </svg>
+        <span class="btn-label-desktop">Sound</span>
+      </button>
+      <button id="btn-theme" class="icon-btn" type="button" title="Switch Theme" aria-label="Switch Theme"></button>
+      <button id="btn-zen" class="icon-btn" type="button" title="Zen Mode (H)" aria-label="Zen Mode">
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
+          <path d="M2.5 5.5v-3h3M13.5 5.5v-3h-3M2.5 10.5v3h3M13.5 10.5v3h-3" stroke-linecap="round" stroke-linejoin="round" />
+        </svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Zen Restore Pill -->
+  <button id="btn-zen-restore" class="zen-restore obs-surface" type="button">Exit Zen (H)</button>
+
+  <!-- Transient Physics Event Toast -->
+  <div id="event-toast" class="event-toast obs-surface" role="status" aria-live="polite"></div>
+
+  <!-- Editorial Preset Caption -->
+  <aside id="caption-card" class="caption-card obs-surface" aria-label="Preset Notes">
+    <div class="caption-header">
+      <h2 id="caption-title" class="caption-title">Figure-8</h2>
+      <button id="caption-close" class="caption-close" type="button" aria-label="Hide notes">&times;</button>
+    </div>
+    <p id="caption-sub" class="caption-sub"></p>
+    <p id="caption-desc" class="caption-desc"></p>
+    <p class="caption-hint">Drag to slingshot · Shift+Click for circular orbit · Right-drag to pan · Scroll to zoom</p>
+  </aside>
+
+  <!-- Bottom Compact Action Dock -->
+  <footer class="bottom-dock obs-surface" role="toolbar" aria-label="Launch and Visualization Tools">
+    <div class="dock-group" role="group" aria-label="Body Archetype">
+      <button class="icon-btn" type="button" data-launch-type="planet" title="Launch Planet">
+        <span class="swatch-dot" style="background:#7FB8C9"></span>
+        <span>Planet</span>
+      </button>
+      <button class="icon-btn" type="button" data-launch-type="giant" title="Launch Gas Giant">
+        <span class="swatch-dot" style="background:#DEAC72"></span>
+        <span>Giant</span>
+      </button>
+      <button class="icon-btn" type="button" data-launch-type="star" title="Launch Star">
+        <span class="swatch-dot" style="background:#F5CB81"></span>
+        <span>Star</span>
+      </button>
+      <button class="icon-btn" type="button" data-launch-type="singularity" title="Launch Black Hole Singularity">
+        <span class="swatch-dot" style="background:#0B0C0F; border:1.5px solid #FCE7BF"></span>
+        <span>Singularity</span>
+      </button>
+      <button id="btn-add-ring" class="icon-btn" type="button" title="Spawn 110-particle Keplerian ring around selected or dominant body">
+        <span>+ Ring</span>
+      </button>
+    </div>
+
+    <span class="divider-v" aria-hidden="true"></span>
+
+    <div class="dock-group" role="group" aria-label="Reference Frame and Layers">
+      <button id="btn-auto-orbit" class="icon-btn" type="button" title="Auto-Circular Orbit Assist (or hold Shift)">
+        <span>Auto-Orbit</span>
+      </button>
+      <button id="btn-corotate" class="icon-btn" type="button" title="Co-Rotating Frame & Roche Equipotentials (C)">
+        <span>Co-Rotate</span>
+      </button>
+      <button id="btn-lagrange" class="icon-btn" type="button" title="Exact Newton-Raphson L1–L5 Points (L)">
+        <span>L1–L5</span>
+      </button>
+      <button id="btn-field" class="icon-btn" type="button" title="Spacetime Potential Contours (F)">
+        <span>Contours</span>
+      </button>
+    </div>
+
+    <span class="divider-v" aria-hidden="true"></span>
+
+    <div class="dock-group">
+      <button id="btn-telemetry" class="icon-btn" type="button" title="Scientific Telemetry & Integrator Inspector (T)">
+        <span>Telemetry</span>
+        <span id="dock-drift-badge" class="drift-badge font-mono-num">ΔE 0.0e+0</span>
+      </button>
+      <button id="btn-reset" class="icon-btn" type="button" title="Reset Preset (0)">Reset</button>
+      <button id="btn-clear" class="icon-btn" type="button" title="Clear All Bodies">Clear</button>
+    </div>
+  </footer>
+
+  <!-- Collapsible Scientific Telemetry & Body Inspector Drawer -->
+  <aside id="telemetry-drawer" class="telemetry-drawer obs-surface hidden" aria-label="Scientific Telemetry">
+    <div class="drawer-header">
+      <h2 class="drawer-title">Astrodynamics Telemetry</h2>
+      <button id="btn-close-telemetry" class="caption-close" type="button" aria-label="Close Telemetry">&times;</button>
+    </div>
+
+    <div class="drawer-body">
+      <!-- Live Integrator Comparison -->
+      <section class="drawer-section">
+        <div class="section-label">
+          <span>Numerical Integrator</span>
+          <span class="font-mono-num">G = 1</span>
+        </div>
+        <div class="segmented" role="radiogroup" aria-label="Numerical Integrator">
+          <button class="seg-btn active" type="button" data-integrator="yoshida4">Yoshida 4th</button>
+          <button class="seg-btn" type="button" data-integrator="verlet">Verlet 2nd</button>
+          <button class="seg-btn" type="button" data-integrator="euler">Euler 1st</button>
+        </div>
+      </section>
+
+      <!-- Conservation Invariants -->
+      <section class="drawer-section">
+        <div class="section-label">
+          <span>Hamiltonian Invariants</span>
+          <span id="val-time" class="font-mono-num">0.00 (FWD)</span>
+        </div>
+        <div class="metrics-grid">
+          <div class="metric-item">
+            <span class="metric-key">Total Energy E</span>
+            <span id="val-energy" class="metric-val font-mono-num">—</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-key">Rel. Drift ΔE/|E₀|</span>
+            <span id="val-drift" class="metric-val font-mono-num good">—</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-key">Angular Mom. L</span>
+            <span id="val-angmom" class="metric-val font-mono-num">—</span>
+          </div>
+          <div class="metric-item">
+            <span class="metric-key">Virial 2K/|U|</span>
+            <span id="val-virial" class="metric-val font-mono-num">—</span>
+          </div>
+        </div>
+        <div class="section-label" style="margin-top: 2px;">
+          <span id="spark-title">Energy Drift log₁₀|ΔE/E₀|</span>
+          <span id="spark-readout" class="font-mono-num">—</span>
+        </div>
+        <div class="sparkline-wrap">
+          <canvas id="spark-canvas"></canvas>
+        </div>
+        <div class="metric-key font-mono-num" id="val-counts">0 bodies · 0 dust</div>
+      </section>
+
+      <!-- Simulation & Audio Tuning -->
+      <section class="drawer-section">
+        <div class="section-label"><span>Time &amp; Acoustics</span></div>
+        <label class="control-row">
+          <span>Time Rate</span>
+          <input id="slider-speed" type="range" min="0.1" max="3.5" step="0.05" value="1.0" />
+          <span id="readout-speed" class="font-mono-num" style="min-width:40px; text-align:right;">1.00×</span>
+        </label>
+        <label class="control-row" style="cursor:pointer;">
+          <span>Roche Tidal Disruption</span>
+          <input id="toggle-roche" type="checkbox" checked />
+        </label>
+        <div class="segmented" role="radiogroup" aria-label="Harmonic Scale">
+          <button class="seg-btn active" type="button" data-scale="lydian">Lydian</button>
+          <button class="seg-btn" type="button" data-scale="pentatonic">Pentatonic</button>
+          <button class="seg-btn" type="button" data-scale="dorian">Dorian</button>
+        </div>
+      </section>
+
+      <!-- Selected Body Osculating Keplerian Inspector -->
+      <section class="drawer-section">
+        <div class="section-label"><span>Body Inspector</span></div>
+        <p id="inspector-empty" class="metric-key" style="margin:0;">Click any body on canvas to inspect osculating Keplerian elements. Double-click to lock camera.</p>
+        <div id="inspector-body" style="display:none; flex-direction:column; gap:8px;">
+          <div class="metric-val" id="sel-name">—</div>
+          <div class="metrics-grid">
+            <div class="metric-item">
+              <span class="metric-key">Mass M</span>
+              <span id="sel-mass" class="metric-val font-mono-num">—</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-key">Speed |v|</span>
+              <span id="sel-speed" class="metric-val font-mono-num">—</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-key">Eccentricity e</span>
+              <span id="sel-ecc" class="metric-val font-mono-num">—</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-key">Semi-Major a</span>
+              <span id="sel-axis" class="metric-val font-mono-num">—</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-key">Period T</span>
+              <span id="sel-period" class="metric-val font-mono-num">—</span>
+            </div>
+            <div class="metric-item">
+              <span class="metric-key">Primary</span>
+              <span id="sel-primary" class="metric-val">—</span>
+            </div>
+          </div>
+          <div class="action-row">
+            <button id="btn-sel-follow" class="mini-btn" type="button">Follow</button>
+            <button id="btn-sel-kick" class="mini-btn" type="button">Burn +10%</button>
+            <button id="btn-sel-ring" class="mini-btn" type="button">+ Ring</button>
+            <button id="btn-sel-delete" class="mini-btn danger" type="button">Remove</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </aside>
+
+  <script>
+(() => {
+'use strict';
+
+// ===== src/physics/constants.js =====
+/**
+ * Physical constants and exact 4th-order Yoshida symplectic integrator coefficients.
+ *
+ * Units are normalized dimensionless astrodynamic units (G = 1) so canonical
+ * periodic choreographies (Chenciner–Montgomery Figure-8, Šuvakov Butterfly I,
+ * restricted three-body Lagrange equilibria) execute in their exact published coordinates.
+ */
+const G = 1.0;
+
+// Tiny gravitational softening length prevents 1/r^2 singularity during near-collisions
+// while preserving exact Keplerian accuracy on macroscopic orbits.
+const DEFAULT_SOFTENING = 1e-4;
+
+// Exact 4th-order Yoshida (1990) symplectic Forest–Ruth / triple-jump coefficients:
+//   w1 = 1 / (2 - 2^(1/3))
+//   w0 = -2^(1/3) / (2 - 2^(1/3))
+const CBRT2 = Math.cbrt(2);
+const W1 = 1 / (2 - CBRT2);
+const W0 = -CBRT2 / (2 - CBRT2);
+const YOSHIDA_C = Object.freeze([
+  W1 / 2,
+  (W0 + W1) / 2,
+  (W0 + W1) / 2,
+  W1 / 2,
+]);
+const YOSHIDA_D = Object.freeze([
+  W1,
+  W0,
+  W1,
+]);
+
+// Body archetypes defining physical density (for Roche limit), visual class,
+// and blackbody temperature (Kelvin) for physically motivated rendering.
+const BODY_TYPES = Object.freeze({
+  planet: {
+    id: 'planet',
+    label: 'Planet',
+    mass: 0.008,
+    radius: 0.032,
+    density: 5.5,
+    tempK: 300,
+    isStar: false,
+    isCompact: false,
+  },
+  giant: {
+    id: 'giant',
+    label: 'Gas Giant',
+    mass: 0.06,
+    radius: 0.056,
+    density: 1.33,
+    tempK: 140,
+    isStar: false,
+    isCompact: false,
+  },
+  star: {
+    id: 'star',
+    label: 'Star',
+    mass: 1.0,
+    radius: 0.072,
+    density: 1.41,
+    tempK: 5800,
+    isStar: true,
+    isCompact: false,
+  },
+  singularity: {
+    id: 'singularity',
+    label: 'Singularity',
+    mass: 2.2,
+    radius: 0.055,
+    density: 100.0,
+    tempK: 18000,
+    isStar: false,
+    isCompact: true,
+  },
+});
+function radiusFromMass(mass, type = 'planet') {
+  if (type === 'singularity') {
+    return 0.036 + 0.014 * Math.cbrt(Math.max(0.1, mass));
+  }
+  if (type === 'star') {
+    return 0.048 + 0.022 * Math.cbrt(Math.max(0.05, mass));
+  }
+  if (type === 'giant') {
+    return 0.038 + 0.028 * Math.cbrt(Math.max(0.01, mass));
+  }
+  return 0.02 + 0.022 * Math.cbrt(Math.max(0.0005, mass));
+}
+
+// ===== src/physics/integrator.js =====
+/**
+ * Compute pairwise gravitational accelerations for massive bodies and
+ * one-way gravitational accelerations for lightweight/test particles.
+ *
+ * Complexity: O(N^2) for N massive bodies, O(N * M) for M particles.
+ */
+function computeAccelerations(bodies, particles, ax, ay, pax, pay, softening = DEFAULT_SOFTENING) {
+  const n = bodies.length;
+  const eps2 = softening * softening;
+
+  for (let i = 0; i < n; i++) {
+    ax[i] = 0;
+    ay[i] = 0;
+  }
+
+  for (let i = 0; i < n; i++) {
+    const bi = bodies[i];
+    const xi = bi.x;
+    const yi = bi.y;
+    const mi = bi.mass;
+
+    for (let j = i + 1; j < n; j++) {
+      const bj = bodies[j];
+      const dx = bj.x - xi;
+      const dy = bj.y - yi;
+      const r2 = dx * dx + dy * dy + eps2;
+      const invR = 1 / Math.sqrt(r2);
+      const invR3 = invR * invR * invR;
+      const f = G * invR3;
+
+      const fx = dx * f;
+      const fy = dy * f;
+
+      ax[i] += fx * bj.mass;
+      ay[i] += fy * bj.mass;
+      ax[j] -= fx * mi;
+      ay[j] -= fy * mi;
+    }
+  }
+
+  if (particles && particles.length > 0) {
+    const m = particles.length;
+    // Slightly larger softening for ring/debris particles to prevent slingshot spikes
+    const peps2 = Math.max(eps2, 1e-4);
+    for (let p = 0; p < m; p++) {
+      const part = particles[p];
+      let fx = 0;
+      let fy = 0;
+      const px = part.x;
+      const py = part.y;
+
+      for (let i = 0; i < n; i++) {
+        const bi = bodies[i];
+        const dx = bi.x - px;
+        const dy = bi.y - py;
+        const r2 = dx * dx + dy * dy + peps2;
+        const invR = 1 / Math.sqrt(r2);
+        const f = G * bi.mass * invR * invR * invR;
+        fx += dx * f;
+        fy += dy * f;
+      }
+
+      pax[p] = fx;
+      pay[p] = fy;
+    }
+  }
+}
+
+/**
+ * Optional post-Newtonian quadrupole gravitational-wave radiation reaction
+ * applied between the two dominant compact bodies in inspiral scenarios.
+ * Returns instantaneous quadrupole wave emission metadata for visualization.
+ */
+function applyGWRadiation(bodies, dt, gwStrength, ax, ay) {
+  if (!gwStrength || bodies.length < 2) return null;
+
+  // Identify two most massive compact/star bodies
+  let i1 = 0;
+  let i2 = 1;
+  if (bodies[1].mass > bodies[0].mass) {
+    i1 = 1;
+    i2 = 0;
+  }
+  for (let i = 2; i < bodies.length; i++) {
+    if (bodies[i].mass > bodies[i1].mass) {
+      i2 = i1;
+      i1 = i;
+    } else if (bodies[i].mass > bodies[i2].mass) {
+      i2 = i;
+    }
+  }
+
+  const b1 = bodies[i1];
+  const b2 = bodies[i2];
+  const dx = b2.x - b1.x;
+  const dy = b2.y - b1.y;
+  const r2 = dx * dx + dy * dy + 1e-4;
+  const r = Math.sqrt(r2);
+  const dvx = b2.vx - b1.vx;
+  const dvy = b2.vy - b1.vy;
+
+  const M = b1.mass + b2.mass;
+  const mu = (b1.mass * b2.mass) / M;
+
+  // Peters-Mathews scaling: damping rate proportional to M^2 * mu / r^4
+  const damping = Math.min(0.6, (gwStrength * M * mu) / (r2 * r2 + 0.015));
+
+  // Dissipate relative kinetic energy along relative velocity
+  const relSpeed = Math.hypot(dvx, dvy);
+  const scale = damping * Math.sign(dt);
+  if (relSpeed > 1e-6) {
+    ax[i1] += (dvx * scale * b2.mass) / M;
+    ay[i1] += (dvy * scale * b2.mass) / M;
+    ax[i2] -= (dvx * scale * b1.mass) / M;
+    ay[i2] -= (dvy * scale * b1.mass) / M;
+  }
+
+  const omega = (dx * dvy - dy * dvx) / r2;
+  const strainAmp = Math.min(1.8, (mu * Math.pow(Math.abs(omega), 1.33) * r * r) * 0.45);
+  return {
+    cx: (b1.x * b1.mass + b2.x * b2.mass) / M,
+    cy: (b1.y * b1.mass + b2.y * b2.mass) / M,
+    omega,
+    phase: Math.atan2(dy, dx),
+    separation: r,
+    strainAmp,
+  };
+}
+
+/**
+ * Reusable scratch buffers avoid per-substep garbage collection at 60fps.
+ */
+class SymplecticEngine {
+  constructor() {
+    this._ax = new Float64Array(64);
+    this._ay = new Float64Array(64);
+    this._pax = new Float64Array(1024);
+    this._pay = new Float64Array(1024);
+  }
+
+  _ensureBuffers(nBodies, nParticles) {
+    if (this._ax.length < nBodies) {
+      const next = Math.max(nBodies * 2, 64);
+      this._ax = new Float64Array(next);
+      this._ay = new Float64Array(next);
+    }
+    if (this._pax.length < nParticles) {
+      const next = Math.max(nParticles * 2, 1024);
+      this._pax = new Float64Array(next);
+      this._pay = new Float64Array(next);
+    }
+  }
+
+  /**
+   * Advance the N-body system by one step `dt` using the selected numerical scheme:
+   *  - 'yoshida4': 4th-order time-reversible symplectic integrator (default)
+   *  - 'verlet':   2nd-order Velocity Verlet symplectic integrator
+   *  - 'euler':    1st-order non-symplectic forward Euler (for live educational contrast)
+   */
+  step(bodies, particles, dt, options = {}) {
+    const method = options.method || 'yoshida4';
+    const softening = options.softening ?? DEFAULT_SOFTENING;
+    const gwStrength = options.gwStrength || 0;
+
+    const n = bodies.length;
+    const m = particles ? particles.length : 0;
+    this._ensureBuffers(n, m);
+
+    const ax = this._ax;
+    const ay = this._ay;
+    const pax = this._pax;
+    const pay = this._pay;
+    let gwInfo = null;
+
+    if (method === 'yoshida4') {
+      // Drift c1 -> Kick d1 -> Drift c2 -> Kick d2 -> Drift c3 -> Kick d3 -> Drift c4
+      for (let s = 0; s < 3; s++) {
+        const cdt = YOSHIDA_C[s] * dt;
+        for (let i = 0; i < n; i++) {
+          bodies[i].x += bodies[i].vx * cdt;
+          bodies[i].y += bodies[i].vy * cdt;
+        }
+        for (let p = 0; p < m; p++) {
+          particles[p].x += particles[p].vx * cdt;
+          particles[p].y += particles[p].vy * cdt;
+        }
+
+        computeAccelerations(bodies, particles, ax, ay, pax, pay, softening);
+        if (gwStrength > 0) {
+          gwInfo = applyGWRadiation(bodies, dt, gwStrength, ax, ay);
+        }
+
+        const ddt = YOSHIDA_D[s] * dt;
+        for (let i = 0; i < n; i++) {
+          bodies[i].vx += ax[i] * ddt;
+          bodies[i].vy += ay[i] * ddt;
+        }
+        for (let p = 0; p < m; p++) {
+          particles[p].vx += pax[p] * ddt;
+          particles[p].vy += pay[p] * ddt;
+        }
+      }
+
+      const c4dt = YOSHIDA_C[3] * dt;
+      for (let i = 0; i < n; i++) {
+        bodies[i].x += bodies[i].vx * c4dt;
+        bodies[i].y += bodies[i].vy * c4dt;
+      }
+      for (let p = 0; p < m; p++) {
+        particles[p].x += particles[p].vx * c4dt;
+        particles[p].y += particles[p].vy * c4dt;
+      }
+    } else if (method === 'verlet') {
+      // Leapfrog / Velocity Verlet (Drift-Kick-Drift form, symmetric & time-reversible)
+      const halfDt = 0.5 * dt;
+      for (let i = 0; i < n; i++) {
+        bodies[i].x += bodies[i].vx * halfDt;
+        bodies[i].y += bodies[i].vy * halfDt;
+      }
+      for (let p = 0; p < m; p++) {
+        particles[p].x += particles[p].vx * halfDt;
+        particles[p].y += particles[p].vy * halfDt;
+      }
+
+      computeAccelerations(bodies, particles, ax, ay, pax, pay, softening);
+      if (gwStrength > 0) {
+        gwInfo = applyGWRadiation(bodies, dt, gwStrength, ax, ay);
+      }
+
+      for (let i = 0; i < n; i++) {
+        bodies[i].vx += ax[i] * dt;
+        bodies[i].vy += ay[i] * dt;
+        bodies[i].x += bodies[i].vx * halfDt;
+        bodies[i].y += bodies[i].vy * halfDt;
+      }
+      for (let p = 0; p < m; p++) {
+        particles[p].vx += pax[p] * dt;
+        particles[p].vy += pay[p] * dt;
+        particles[p].x += particles[p].vx * halfDt;
+        particles[p].y += particles[p].vy * halfDt;
+      }
+    } else {
+      // Naive 1st-order Forward Euler (non-symplectic; gains secular energy error)
+      computeAccelerations(bodies, particles, ax, ay, pax, pay, softening);
+      if (gwStrength > 0) {
+        gwInfo = applyGWRadiation(bodies, dt, gwStrength, ax, ay);
+      }
+
+      for (let i = 0; i < n; i++) {
+        bodies[i].x += bodies[i].vx * dt;
+        bodies[i].y += bodies[i].vy * dt;
+        bodies[i].vx += ax[i] * dt;
+        bodies[i].vy += ay[i] * dt;
+      }
+      for (let p = 0; p < m; p++) {
+        particles[p].x += particles[p].vx * dt;
+        particles[p].y += particles[p].vy * dt;
+        particles[p].vx += pax[p] * dt;
+        particles[p].vy += pay[p] * dt;
+      }
+    }
+
+    return gwInfo;
+  }
+}
+
+/**
+ * Compute exact physical invariants of the massive N-body system:
+ *  - Kinetic energy K
+ *  - Gravitational potential energy U
+ *  - Total Hamiltonian energy E = K + U
+ *  - Total angular momentum L_z about the barycenter
+ *  - Barycenter position & velocity
+ *  - Virial ratio 2K / |U|
+ */
+function computeSystemInvariants(bodies, softening = DEFAULT_SOFTENING) {
+  const n = bodies.length;
+  const eps2 = softening * softening;
+  let totalMass = 0;
+  let cx = 0;
+  let cy = 0;
+  let cvx = 0;
+  let cvy = 0;
+
+  for (let i = 0; i < n; i++) {
+    const b = bodies[i];
+    totalMass += b.mass;
+    cx += b.x * b.mass;
+    cy += b.y * b.mass;
+    cvx += b.vx * b.mass;
+    cvy += b.vy * b.mass;
+  }
+
+  if (totalMass > 0) {
+    cx /= totalMass;
+    cy /= totalMass;
+    cvx /= totalMass;
+    cvy /= totalMass;
+  }
+
+  let K = 0;
+  let U = 0;
+  let L = 0;
+
+  for (let i = 0; i < n; i++) {
+    const bi = bodies[i];
+    const rx = bi.x - cx;
+    const ry = bi.y - cy;
+    const vx = bi.vx - cvx;
+    const vy = bi.vy - cvy;
+
+    K += 0.5 * bi.mass * (bi.vx * bi.vx + bi.vy * bi.vy);
+    L += bi.mass * (rx * vy - ry * vx);
+
+    for (let j = i + 1; j < n; j++) {
+      const bj = bodies[j];
+      const dx = bj.x - bi.x;
+      const dy = bj.y - bi.y;
+      const r = Math.sqrt(dx * dx + dy * dy + eps2);
+      U -= (G * bi.mass * bj.mass) / r;
+    }
+  }
+
+  const E = K + U;
+  const virial = Math.abs(U) > 1e-12 ? (2 * K) / Math.abs(U) : 0;
+
+  return {
+    totalMass,
+    barycenter: { x: cx, y: cy, vx: cvx, vy: cvy },
+    K,
+    U,
+    E,
+    L,
+    virial,
+  };
+}
+
+// ===== src/physics/orbital.js =====
+/**
+ * Find the dominant gravitational attractor for a given position (and optional excluded body id).
+ */
+function findDominantAttractor(bodies, x, y, excludeId = null) {
+  let best = null;
+  let bestScore = -1;
+
+  for (let i = 0; i < bodies.length; i++) {
+    const b = bodies[i];
+    if (b.id === excludeId) continue;
+    const dx = b.x - x;
+    const dy = b.y - y;
+    const r2 = dx * dx + dy * dy + 1e-6;
+    // Dominance proportional to gravitational acceleration G*M / r^2
+    const score = b.mass / r2;
+    if (score > bestScore) {
+      bestScore = score;
+      best = b;
+    }
+  }
+  return best;
+}
+
+/**
+ * Compute exact instantaneous circular orbital velocity vector around the dominant attractor
+ * (or system barycenter for multi-star circumbinary placements).
+ */
+function computeCircularVelocity(bodies, x, y, clockwise = false) {
+  if (!bodies || bodies.length === 0) return { vx: 0, vy: 0, attractor: null };
+
+  const primary = findDominantAttractor(bodies, x, y);
+  if (!primary) return { vx: 0, vy: 0, attractor: null };
+
+  // Compute system barycenter to see if placement is far outside a central binary/cluster
+  let totalMass = 0;
+  let cx = 0;
+  let cy = 0;
+  let cvx = 0;
+  let cvy = 0;
+  for (const b of bodies) {
+    totalMass += b.mass;
+    cx += b.x * b.mass;
+    cy += b.y * b.mass;
+    cvx += b.vx * b.mass;
+    cvy += b.vy * b.mass;
+  }
+  cx /= totalMass;
+  cy /= totalMass;
+  cvx /= totalMass;
+  cvy /= totalMass;
+
+  // Determine spread of the massive bodies
+  let maxDist = 0;
+  for (const b of bodies) {
+    if (b.mass > totalMass * 0.1) {
+      maxDist = Math.max(maxDist, Math.hypot(b.x - cx, b.y - cy));
+    }
+  }
+  const distToBary = Math.hypot(x - cx, y - cy);
+
+  let ax;
+  let ay;
+  let avx;
+  let avy;
+  let mu;
+  if (distToBary > maxDist * 1.9 && maxDist > 0.05) {
+    ax = cx;
+    ay = cy;
+    avx = cvx;
+    avy = cvy;
+    mu = G * totalMass;
+  } else {
+    ax = primary.x;
+    ay = primary.y;
+    avx = primary.vx;
+    avy = primary.vy;
+    mu = G * primary.mass;
+  }
+
+  const dx = x - ax;
+  const dy = y - ay;
+  const r = Math.max(0.06, Math.hypot(dx, dy));
+  const vMag = Math.sqrt(mu / r);
+  const dir = clockwise ? -1 : 1;
+
+  return {
+    vx: avx + dir * (-dy / r) * vMag,
+    vy: avy + dir * (dx / r) * vMag,
+    attractor: primary,
+  };
+}
+
+/**
+ * Compute osculating two-body Keplerian orbital elements for a body relative to
+ * its dominant gravitational attractor.
+ */
+function computeOsculatingElements(body, bodies) {
+  const primary = findDominantAttractor(bodies, body.x, body.y, body.id);
+  if (!primary) return null;
+
+  const mu = G * (primary.mass + body.mass);
+  const rx = body.x - primary.x;
+  const ry = body.y - primary.y;
+  const vx = body.vx - primary.vx;
+  const vy = body.vy - primary.vy;
+
+  const r = Math.hypot(rx, ry);
+  const v2 = vx * vx + vy * vy;
+  if (r < 1e-8) return null;
+
+  // Specific orbital energy epsilon = v^2 / 2 - mu / r
+  const energy = 0.5 * v2 - mu / r;
+  // Specific angular momentum h = r x v
+  const h = rx * vy - ry * vx;
+
+  // Eccentricity vector: e = ((v x h) / mu) - r_hat
+  // In 2D with h = (0, 0, h_z): v x h = (vy * h, -vx * h)
+  const ex = (vy * h) / mu - rx / r;
+  const ey = (-vx * h) / mu - ry / r;
+  const eccentricity = Math.hypot(ex, ey);
+
+  const semiMajorAxis = Math.abs(energy) > 1e-9 ? -mu / (2 * energy) : Infinity;
+  const period =
+    energy < -1e-9 && Number.isFinite(semiMajorAxis) && semiMajorAxis > 0
+      ? 2 * Math.PI * Math.sqrt((semiMajorAxis * semiMajorAxis * semiMajorAxis) / mu)
+      : Infinity;
+
+  const periapsis = Number.isFinite(semiMajorAxis)
+    ? semiMajorAxis * (1 - eccentricity)
+    : (h * h) / (mu * (1 + eccentricity));
+
+  return {
+    primaryId: primary.id,
+    primaryName: primary.name,
+    distance: r,
+    speed: Math.sqrt(v2),
+    energy,
+    angularMomentum: h,
+    eccentricity,
+    semiMajorAxis,
+    period,
+    periapsis,
+    bound: energy < 0,
+  };
+}
+
+/**
+ * Solve the exact restricted 3-body collinear quintic equation via Newton-Raphson
+ * to find all five Lagrange equilibrium points (L1, L2, L3, L4, L5) for the two
+ * most massive bodies in the system.
+ */
+function computeLagrangePoints(bodies) {
+  if (!bodies || bodies.length < 2) return null;
+
+  // Pick the two most massive bodies
+  let m1 = bodies[0];
+  let m2 = bodies[1];
+  if (m2.mass > m1.mass) {
+    [m1, m2] = [m2, m1];
+  }
+  for (let i = 2; i < bodies.length; i++) {
+    if (bodies[i].mass > m1.mass) {
+      m2 = m1;
+      m1 = bodies[i];
+    } else if (bodies[i].mass > m2.mass) {
+      m2 = bodies[i];
+    }
+  }
+
+  const total = m1.mass + m2.mass;
+  if (total <= 0) return null;
+  const mu = m2.mass / total;
+
+  const dx = m2.x - m1.x;
+  const dy = m2.y - m1.y;
+  const R = Math.hypot(dx, dy);
+  if (R < 1e-6) return null;
+
+  // Barycenter of the primary pair
+  const bx = (m1.x * m1.mass + m2.x * m2.mass) / total;
+  const by = (m1.y * m1.mass + m2.y * m2.mass) / total;
+
+  // Pair orbital angular momentum sign determines L4 (leading) vs L5 (trailing)
+  const rvx = m2.vx - m1.vx;
+  const rvy = m2.vy - m1.vy;
+  const angSign = dx * rvy - dy * rvx >= 0 ? 1 : -1;
+
+  const ux = dx / R;
+  const uy = dy / R;
+  const wx = -uy * angSign;
+  const wy = ux * angSign;
+
+  // Dimensionless collinear acceleration along xi-axis:
+  // f(xi) = xi - (1 - mu)*(xi + mu)/|xi + mu|^3 - mu*(xi - 1 + mu)/|xi - 1 + mu|^3 = 0
+  const solveCollinear = (initialGuess, minBound, maxBound) => {
+    let xi = initialGuess;
+    for (let iter = 0; iter < 40; iter++) {
+      const a = xi + mu;
+      const b = xi - (1 - mu);
+      const absA = Math.abs(a);
+      const absB = Math.abs(b);
+      if (absA < 1e-12 || absB < 1e-12) break;
+
+      const sA = Math.sign(a);
+      const sB = Math.sign(b);
+
+      const f = xi - ((1 - mu) * sA) / (absA * absA) - (mu * sB) / (absB * absB);
+      const df = 1 + (2 * (1 - mu)) / (absA * absA * absA) + (2 * mu) / (absB * absB * absB);
+
+      const step = f / df;
+      xi -= step;
+      if (minBound !== null && xi <= minBound) xi = 0.5 * (xi + step + minBound);
+      if (maxBound !== null && xi >= maxBound) xi = 0.5 * (xi + step + maxBound);
+
+      if (Math.abs(step) < 1e-13) break;
+    }
+    return xi;
+  };
+
+  const hill = Math.cbrt(mu / 3);
+  const xi1 = solveCollinear(1 - mu - hill, -mu + 1e-7, 1 - mu - 1e-7);
+  const xi2 = solveCollinear(1 - mu + hill, 1 - mu + 1e-7, null);
+  const xi3 = solveCollinear(-1 - (5 / 12) * mu, null, -mu - 1e-7);
+
+  const toWorld = (xi, eta) => ({
+    x: bx + R * (xi * ux + eta * wx),
+    y: by + R * (xi * uy + eta * wy),
+  });
+
+  const sqrt3Over2 = Math.sqrt(3) / 2;
+
+  return {
+    primaryIds: [m1.id, m2.id],
+    mu,
+    separation: R,
+    barycenter: { x: bx, y: by },
+    angle: Math.atan2(uy, ux),
+    omega: (dx * rvy - dy * rvx) / (R * R),
+    points: [
+      { label: 'L1', ...toWorld(xi1, 0), stable: false },
+      { label: 'L2', ...toWorld(xi2, 0), stable: false },
+      { label: 'L3', ...toWorld(xi3, 0), stable: false },
+      { label: 'L4', ...toWorld(0.5 - mu, sqrt3Over2), stable: mu < 0.0385208965 },
+      { label: 'L5', ...toWorld(0.5 - mu, -sqrt3Over2), stable: mu < 0.0385208965 },
+    ],
+  };
+}
+
+/**
+ * Compute fluid Roche limit radius of a secondary body orbiting a primary:
+ *   d_R = 2.44 * R_M * (rho_M / rho_m)^(1/3)
+ * Scaled gently for visual clarity in normalized coordinates.
+ */
+function computeRocheLimit(primary, secondary) {
+  const rhoM = primary.density || 1.4;
+  const rhom = secondary.density || 5.0;
+  return 2.44 * primary.radius * Math.cbrt(rhoM / rhom);
+}
+
+/**
+ * Check for physical collisions (inelastic momentum-conserving mergers) and
+ * Roche-limit tidal disruptions (shattering an approaching lower-mass body
+ * into a co-orbiting stream of luminous debris particles).
+ */
+function resolveInteractions(bodies, particles, options = {}) {
+  const allowMergers = options.allowMergers ?? true;
+  const allowRoche = options.allowRoche ?? true;
+  const maxParticles = options.maxParticles ?? 900;
+  const events = [];
+
+  if (!allowMergers && !allowRoche) return events;
+
+  const removed = new Set();
+
+  for (let i = 0; i < bodies.length; i++) {
+    if (removed.has(i)) continue;
+    for (let j = i + 1; j < bodies.length; j++) {
+      if (removed.has(j)) continue;
+
+      const bi = bodies[i];
+      const bj = bodies[j];
+      const dx = bj.x - bi.x;
+      const dy = bj.y - bi.y;
+      const dist = Math.hypot(dx, dy);
+
+      const bigIdx = bi.mass >= bj.mass ? i : j;
+      const smallIdx = bi.mass >= bj.mass ? j : i;
+      const big = bodies[bigIdx];
+      const small = bodies[smallIdx];
+
+      // 1. Direct physical merger
+      const mergeDist = (big.radius + small.radius) * 0.78;
+      if (allowMergers && dist < mergeDist) {
+        const newMass = big.mass + small.mass;
+        const nx = (big.x * big.mass + small.x * small.mass) / newMass;
+        const ny = (big.y * big.mass + small.y * small.mass) / newMass;
+        const nvx = (big.vx * big.mass + small.vx * small.mass) / newMass;
+        const nvy = (big.vy * big.mass + small.vy * small.mass) / newMass;
+
+        big.x = nx;
+        big.y = ny;
+        big.vx = nvx;
+        big.vy = nvy;
+        big.mass = newMass;
+        big.radius = radiusFromMass(newMass, big.type);
+
+        // Emit merger ejecta sparks
+        const ejectaCount = Math.min(36, Math.max(0, maxParticles - particles.length));
+        for (let k = 0; k < ejectaCount; k++) {
+          const angle = (k / ejectaCount) * Math.PI * 2 + Math.random() * 0.3;
+          const spd = 0.25 + Math.random() * 0.75;
+          particles.push({
+            x: nx + Math.cos(angle) * big.radius * 1.15,
+            y: ny + Math.sin(angle) * big.radius * 1.15,
+            vx: nvx + Math.cos(angle) * spd,
+            vy: nvy + Math.sin(angle) * spd,
+            color: small.color,
+            size: 1.2 + Math.random() * 1.4,
+            alpha: 0.95,
+            life: 1.0,
+            decay: 0.0022 + Math.random() * 0.002,
+          });
+        }
+
+        events.push({
+          kind: 'merger',
+          x: nx,
+          y: ny,
+          mass: newMass,
+          survivorId: big.id,
+          absorbedId: small.id,
+          color: big.color,
+          intensity: Math.min(1.5, Math.sqrt(small.mass / Math.max(0.05, big.mass)) + 0.35),
+        });
+
+        removed.add(smallIdx);
+        continue;
+      }
+
+      // 2. Roche-limit tidal shredding for lower-mass non-compact bodies near a star or singularity
+      if (
+        allowRoche &&
+        !small.noRoche &&
+        !small.isCompact &&
+        big.mass > small.mass * 12 &&
+        (big.isStar || big.isCompact)
+      ) {
+        const roche = computeRocheLimit(big, small);
+        if (dist < roche && dist > mergeDist * 1.05) {
+          // Shred the smaller body into a tidal stream along the stretch axis
+          const ux = (small.x - big.x) / dist;
+          const uy = (small.y - big.y) / dist;
+          const tx = -uy;
+          const ty = ux;
+
+          const count = Math.min(72, Math.max(24, maxParticles - particles.length));
+          // Make room if particle pool is full by dropping oldest decaying fragments
+          if (particles.length + count > maxParticles) {
+            particles.splice(0, Math.min(particles.length, particles.length + count - maxParticles));
+          }
+
+          for (let k = 0; k < count; k++) {
+            const frac = (k / (count - 1)) * 2 - 1; // [-1, 1] along tidal stretch
+            const spread = small.radius * 1.6;
+            const px = small.x + ux * frac * spread + tx * (Math.random() - 0.5) * small.radius * 0.8;
+            const py = small.y + uy * frac * spread + ty * (Math.random() - 0.5) * small.radius * 0.8;
+
+            // Differential Keplerian shear velocity across the disrupted body
+            const shear = frac * 0.09;
+            const pvx = small.vx + tx * shear + (Math.random() - 0.5) * 0.04;
+            const pvy = small.vy + ty * shear + (Math.random() - 0.5) * 0.04;
+
+            particles.push({
+              x: px,
+              y: py,
+              vx: pvx,
+              vy: pvy,
+              color: small.color,
+              size: 1.1 + Math.random() * 1.4,
+              alpha: 0.9,
+              life: 1.0,
+              decay: 0.00045 + Math.random() * 0.0005,
+            });
+          }
+
+          events.push({
+            kind: 'roche',
+            x: small.x,
+            y: small.y,
+            primaryId: big.id,
+            shreddedId: small.id,
+            color: small.color,
+            mass: small.mass,
+          });
+
+          removed.add(smallIdx);
+        }
+      }
+    }
+  }
+
+  if (removed.size > 0) {
+    const indices = Array.from(removed).sort((a, b) => b - a);
+    for (const idx of indices) {
+      bodies.splice(idx, 1);
+    }
+  }
+
+  return events;
+}
+
+/**
+ * Predict future trajectory for a candidate body being launched via click-and-drag.
+ * Runs a fast isolated symplectic rollout so the user sees exact gravitational curves,
+ * slingshots, bound ellipses, escape hyperbolas, and Roche/collision danger in real time.
+ */
+function predictTrajectory(bodies, candidate, steps = 300, dt = 0.012, softening = DEFAULT_SOFTENING) {
+  const simBodies = bodies.map((b) => ({
+    id: b.id,
+    x: b.x,
+    y: b.y,
+    vx: b.vx,
+    vy: b.vy,
+    mass: b.mass,
+    radius: b.radius,
+    density: b.density,
+    isStar: b.isStar,
+    isCompact: b.isCompact,
+  }));
+
+  const candIdx = simBodies.length;
+  simBodies.push({
+    id: '__candidate__',
+    x: candidate.x,
+    y: candidate.y,
+    vx: candidate.vx,
+    vy: candidate.vy,
+    mass: candidate.mass,
+    radius: candidate.radius,
+    density: candidate.density,
+    isStar: candidate.isStar,
+    isCompact: candidate.isCompact,
+  });
+
+  const engine = new SymplecticEngine();
+  const points = [{ x: candidate.x, y: candidate.y }];
+  let outcome = 'bound';
+
+  // Determine initial bound state vs dominant attractor
+  const initialElements = computeOsculatingElements(simBodies[candIdx], simBodies);
+  if (initialElements && !initialElements.bound) {
+    outcome = 'escape';
+  }
+
+  for (let s = 0; s < steps; s++) {
+    engine.step(simBodies, null, dt, { method: 'verlet', softening });
+    const c = simBodies[candIdx];
+
+    if (s % 2 === 0) {
+      points.push({ x: c.x, y: c.y });
+    }
+
+    // Detect imminent collision or Roche disruption
+    for (let i = 0; i < candIdx; i++) {
+      const other = simBodies[i];
+      const d = Math.hypot(c.x - other.x, c.y - other.y);
+      if (d < (c.radius + other.radius) * 0.85) {
+        outcome = 'collision';
+        points.push({ x: c.x, y: c.y });
+        return { points, outcome };
+      }
+      if (
+        !c.isCompact &&
+        other.mass > c.mass * 12 &&
+        (other.isStar || other.isCompact) &&
+        d < computeRocheLimit(other, c)
+      ) {
+        outcome = 'roche';
+      }
+    }
+  }
+
+  return { points, outcome };
+}
+
+// ===== src/physics/presets.js =====
+let _nextBodyId = 1;
+function makeBody(config) {
+  const type = config.type || 'planet';
+  const mass = config.mass ?? 0.01;
+  return {
+    id: config.id || `body_${_nextBodyId++}`,
+    name: config.name || `Body ${_nextBodyId - 1}`,
+    type,
+    x: config.x ?? 0,
+    y: config.y ?? 0,
+    vx: config.vx ?? 0,
+    vy: config.vy ?? 0,
+    mass,
+    radius: config.radius ?? radiusFromMass(mass, type),
+    density: config.density ?? (type === 'singularity' ? 100 : type === 'star' ? 1.41 : type === 'giant' ? 1.33 : 5.5),
+    tempK: config.tempK ?? (type === 'star' ? 5800 : type === 'singularity' ? 18000 : 300),
+    color: config.color || '#F3C677',
+    isStar: config.isStar ?? type === 'star',
+    isCompact: config.isCompact ?? type === 'singularity',
+    noRoche: Boolean(config.noRoche),
+    trail: [],
+    maxTrail: config.maxTrail ?? 260,
+    lastRdotV: null,
+    lastPeriapsisTime: -10,
+    periapsisFlash: 0,
+    tracerTag: config.tracerTag || null,
+  };
+}
+
+/**
+ * Curated celestial presets rooted in exact peer-reviewed dynamical systems.
+ */
+const PRESETS = [
+  {
+    id: 'figure8',
+    name: 'Figure-8',
+    subtitle: 'Chenciner–Montgomery (2000) periodic three-body choreography',
+    description:
+      'Three equal-mass stars weaving an exact stable figure-eight. Switch to Forward Euler in Telemetry to watch non-symplectic energy drift destroy it, or hit Reverse (R) to rewind time cleanly.',
+    recommendedDt: 0.004,
+    timeScale: 1.0,
+    zoom: 1.55,
+    softening: 0,
+    allowRoche: false,
+    allowMergers: false,
+    gwStrength: 0,
+    coRotateDefault: false,
+    showLagrangeDefault: false,
+    build() {
+      // Exact Carles Simó / Chenciner–Montgomery initial conditions (G = 1, m = 1)
+      const x1 = -0.97000436;
+      const y1 = 0.24308753;
+      const vx3 = -0.93240737;
+      const vy3 = -0.86473146;
+      const vx1 = -0.5 * vx3;
+      const vy1 = -0.5 * vy3;
+
+      return {
+        bodies: [
+          makeBody({
+            name: 'Alpha',
+            type: 'star',
+            mass: 1.0,
+            x: x1,
+            y: y1,
+            vx: vx1,
+            vy: vy1,
+            color: '#F4C97E',
+            tempK: 5800,
+            maxTrail: 360,
+          }),
+          makeBody({
+            name: 'Beta',
+            type: 'star',
+            mass: 1.0,
+            x: -x1,
+            y: -y1,
+            vx: vx1,
+            vy: vy1,
+            color: '#D8E7F5',
+            tempK: 8600,
+            maxTrail: 360,
+          }),
+          makeBody({
+            name: 'Gamma',
+            type: 'star',
+            mass: 1.0,
+            x: 0,
+            y: 0,
+            vx: vx3,
+            vy: vy3,
+            color: '#E58A54',
+            tempK: 4200,
+            maxTrail: 360,
+          }),
+        ],
+        particles: [],
+      };
+    },
+  },
+  {
+    id: 'moth1',
+    name: 'Moth I',
+    subtitle: 'Šuvakov–Dmitrašinović (2013) periodic orbit I.B.1 (refined to 10⁻¹²)',
+    description:
+      'A collisionless periodic three-body solution discovered by Šuvakov & Dmitrašinović and refined via Gauss-Newton shooting to 10⁻¹² full-period closure. Graceful twin-wing symmetry.',
+    recommendedDt: 0.0025,
+    timeScale: 0.85,
+    zoom: 1.85,
+    softening: 0,
+    allowRoche: false,
+    allowMergers: false,
+    gwStrength: 0,
+    coRotateDefault: false,
+    showLagrangeDefault: false,
+    build() {
+      // Gauss-Newton refined from PRL 110, 114301 Table I (I.B.1): T = 14.8943055130031
+      const vx = 0.4644451805825;
+      const vy = 0.3960600140502;
+      return {
+        bodies: [
+          makeBody({
+            name: 'Alcyone',
+            type: 'star',
+            mass: 1.0,
+            x: -1,
+            y: 0,
+            vx,
+            vy,
+            color: '#F5CB84',
+            tempK: 6000,
+            maxTrail: 520,
+          }),
+          makeBody({
+            name: 'Merope',
+            type: 'star',
+            mass: 1.0,
+            x: 1,
+            y: 0,
+            vx,
+            vy,
+            color: '#C7DFF2',
+            tempK: 9200,
+            maxTrail: 520,
+          }),
+          makeBody({
+            name: 'Electra',
+            type: 'star',
+            mass: 1.0,
+            x: 0,
+            y: 0,
+            vx: -2 * vx,
+            vy: -2 * vy,
+            color: '#DE7F4F',
+            tempK: 4100,
+            maxTrail: 520,
+          }),
+        ],
+        particles: [],
+      };
+    },
+  },
+  {
+    id: 'trojans',
+    name: 'Lagrange Trojans',
+    subtitle: 'Stable L4 & L5 equilateral tadpole librations',
+    description:
+      '140 Trojan asteroids trapped in exact gravitational equilibrium 60° ahead and behind a gas giant. Toggle Co-Rotating Frame to reveal their classic tadpole orbits around L4 and L5.',
+    recommendedDt: 0.005,
+    timeScale: 1.15,
+    zoom: 2.65,
+    softening: 1e-5,
+    allowRoche: true,
+    allowMergers: true,
+    gwStrength: 0,
+    coRotateDefault: true,
+    showLagrangeDefault: true,
+    build() {
+      const m1 = 2.4;
+      const m2 = 0.045; // mu = 0.0184 < Routh stability limit 0.03852
+      const M = m1 + m2;
+      const a = 1.65;
+      const omega = Math.sqrt((G * M) / (a * a * a));
+
+      const x1 = -(m2 / M) * a;
+      const x2 = (m1 / M) * a;
+      const vy1 = -omega * (m2 / M) * a;
+      const vy2 = omega * (m1 / M) * a;
+
+      const bodies = [
+        makeBody({
+          name: 'Helios',
+          type: 'star',
+          mass: m1,
+          x: x1,
+          y: 0,
+          vx: 0,
+          vy: vy1,
+          color: '#F6CC82',
+          tempK: 5800,
+          maxTrail: 180,
+        }),
+        makeBody({
+          name: 'Jove',
+          type: 'giant',
+          mass: m2,
+          x: x2,
+          y: 0,
+          vx: 0,
+          vy: vy2,
+          color: '#D58F62',
+          maxTrail: 300,
+        }),
+      ];
+
+      // Seed 140 Trojan asteroids around L4 (+60 deg) and L5 (-60 deg)
+      const particles = [];
+      let seed = 4219;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      for (let cluster = 0; cluster < 2; cluster++) {
+        const baseAngle = cluster === 0 ? Math.PI / 3 : -Math.PI / 3;
+        const color = cluster === 0 ? '#87C4B8' : '#E5B272';
+        for (let i = 0; i < 70; i++) {
+          const dTheta = (rand() - 0.5) * 0.34;
+          const dR = (rand() - 0.5) * 0.055;
+          const theta = baseAngle + dTheta;
+          const r = a + dR;
+          const px = x1 + r * Math.cos(theta);
+          const py = r * Math.sin(theta);
+
+          // Exact co-rotating circular velocity about barycenter + tiny thermal libration
+          const vx = -omega * py + (rand() - 0.5) * 0.015;
+          const vy = omega * px + (rand() - 0.5) * 0.015;
+          particles.push({
+            x: px,
+            y: py,
+            vx,
+            vy,
+            color,
+            size: 1.3 + rand() * 1.2,
+            alpha: 0.72 + rand() * 0.25,
+            life: 1.0,
+            decay: 0,
+          });
+        }
+      }
+
+      return { bodies, particles };
+    },
+  },
+  {
+    id: 'rings',
+    name: 'Shepherd Rings',
+    subtitle: '650-particle Keplerian ring sculpted by moons',
+    description:
+      'A dense ring of 650 icy particles orbiting a giant planet alongside two perturbing shepherd moons that carve live spiral density wakes and orbital resonance gaps.',
+    recommendedDt: 0.0045,
+    timeScale: 1.0,
+    zoom: 2.05,
+    softening: 1e-4,
+    allowRoche: true,
+    allowMergers: true,
+    gwStrength: 0,
+    coRotateDefault: false,
+    showLagrangeDefault: false,
+    build() {
+      const M = 2.6;
+      const rIn = 0.88;
+      const rOut = 1.46;
+      const mIn = 0.014;
+      const mOut = 0.022;
+
+      const vIn = Math.sqrt((G * M) / rIn);
+      const vOut = Math.sqrt((G * M) / rOut);
+
+      // Zero net linear momentum on central giant
+      const pvx = -(mIn * 0 + mOut * (-vOut)) / M;
+      const pvy = -(mIn * vIn + mOut * 0) / M;
+
+      const bodies = [
+        makeBody({
+          name: 'Kronos',
+          type: 'giant',
+          mass: M,
+          radius: 0.145,
+          x: 0,
+          y: 0,
+          vx: pvx,
+          vy: pvy,
+          color: '#DFB67E',
+          isStar: false,
+          noRoche: true,
+          maxTrail: 90,
+        }),
+        makeBody({
+          name: 'Prometheus',
+          type: 'planet',
+          mass: mIn,
+          radius: 0.032,
+          x: rIn,
+          y: 0,
+          vx: 0,
+          vy: vIn,
+          color: '#C7D6E2',
+          noRoche: true,
+          maxTrail: 200,
+        }),
+        makeBody({
+          name: 'Pandora',
+          type: 'planet',
+          mass: mOut,
+          radius: 0.036,
+          x: 0,
+          y: rOut,
+          vx: -vOut,
+          vy: 0,
+          color: '#E59B6B',
+          noRoche: true,
+          maxTrail: 240,
+        }),
+      ];
+
+      const particles = [];
+      let seed = 88421;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+
+      const ringPalette = ['#E9D5B4', '#D7B98E', '#BFA88B', '#C9D6DF', '#E1C59A'];
+      for (let i = 0; i < 650; i++) {
+        const u = rand();
+        let r = 0.5 + u * 0.88;
+        // Leave a subtle initial lane near inner shepherd so wakes build cleanly
+        if (Math.abs(r - rIn) < 0.045) {
+          r += r < rIn ? -0.055 : 0.055;
+        }
+        const theta = rand() * Math.PI * 2;
+        const v = Math.sqrt((G * M) / r);
+        const px = r * Math.cos(theta);
+        const py = r * Math.sin(theta);
+
+        particles.push({
+          x: px,
+          y: py,
+          vx: pvx - v * Math.sin(theta),
+          vy: pvy + v * Math.cos(theta),
+          color: ringPalette[Math.floor((r - 0.5) * 5.2) % ringPalette.length],
+          size: 1.0 + rand() * 1.1,
+          alpha: 0.52 + rand() * 0.36,
+          life: 1.0,
+          decay: 0,
+        });
+      }
+
+      return { bodies, particles };
+    },
+  },
+  {
+    id: 'inspiral',
+    name: 'Binary Merger',
+    subtitle: 'Compact binary inspiral & quadrupole gravitational waves',
+    description:
+      'Two black-hole singularities losing orbital energy to gravitational radiation. Watch spacetime ripples intensify in frequency and amplitude up to chirp coalescence.',
+    recommendedDt: 0.004,
+    timeScale: 0.95,
+    zoom: 2.15,
+    softening: 1e-4,
+    allowRoche: true,
+    allowMergers: true,
+    gwStrength: 0.0098,
+    coRotateDefault: false,
+    showLagrangeDefault: false,
+    build() {
+      const m1 = 1.65;
+      const m2 = 1.25;
+      const M = m1 + m2;
+      const sep = 1.12;
+      const vRel = Math.sqrt((G * M) / sep);
+
+      const bodies = [
+        makeBody({
+          name: 'Cygnus A',
+          type: 'singularity',
+          mass: m1,
+          x: -(m2 / M) * sep,
+          y: 0,
+          vx: 0,
+          vy: -(m2 / M) * vRel,
+          color: '#FCE7BF',
+          maxTrail: 320,
+        }),
+        makeBody({
+          name: 'Cygnus B',
+          type: 'singularity',
+          mass: m2,
+          x: (m1 / M) * sep,
+          y: 0,
+          vx: 0,
+          vy: (m1 / M) * vRel,
+          color: '#D2E4F8',
+          maxTrail: 320,
+        }),
+      ];
+
+      // Circumbinary glowing accretion halo that gets sculpted by the merger
+      const particles = [];
+      let seed = 1337;
+      const rand = () => {
+        seed = (seed * 1664525 + 1013904223) >>> 0;
+        return seed / 4294967296;
+      };
+      for (let i = 0; i < 240; i++) {
+        const r = 1.38 + rand() * 0.72;
+        const theta = rand() * Math.PI * 2;
+        const v = Math.sqrt((G * M) / r);
+        particles.push({
+          x: r * Math.cos(theta),
+          y: r * Math.sin(theta),
+          vx: -v * Math.sin(theta),
+          vy: v * Math.cos(theta),
+          color: r < 1.65 ? '#F5C47D' : '#C98A5B',
+          size: 1.1 + rand() * 1.1,
+          alpha: 0.55 + rand() * 0.35,
+          life: 1.0,
+          decay: 0,
+        });
+      }
+
+      return { bodies, particles };
+    },
+  },
+  {
+    id: 'chaos',
+    name: 'Chaos Twin',
+    subtitle: 'Sensitive dependence & live Lyapunov divergence',
+    description:
+      'Two twin tracer probes launched only 10⁻⁵ units apart inside a chaotic triple-star field. Open Telemetry to watch their separation grow exponentially on a log₁₀ Lyapunov curve.',
+    recommendedDt: 0.004,
+    timeScale: 1.0,
+    zoom: 2.1,
+    softening: 1e-4,
+    allowRoche: false,
+    allowMergers: true,
+    gwStrength: 0,
+    coRotateDefault: false,
+    showLagrangeDefault: false,
+    build() {
+      const m = 1.0;
+      const r = 0.85;
+      // Asymmetric 3-star configuration
+      const b1 = makeBody({
+        name: 'Vega',
+        type: 'star',
+        mass: 1.15,
+        x: -r,
+        y: -0.25,
+        vx: 0.22,
+        vy: 0.62,
+        color: '#D5E5F7',
+        tempK: 9000,
+        maxTrail: 240,
+      });
+      const b2 = makeBody({
+        name: 'Altair',
+        type: 'star',
+        mass: 0.95,
+        x: r,
+        y: -0.15,
+        vx: -0.18,
+        vy: -0.58,
+        color: '#F5C97D',
+        tempK: 5800,
+        maxTrail: 240,
+      });
+      const b3 = makeBody({
+        name: 'Deneb',
+        type: 'star',
+        mass: 0.85,
+        x: 0.05,
+        y: 0.88,
+        vx: -(b1.mass * b1.vx + b2.mass * b2.vx) / 0.85,
+        vy: -(b1.mass * b1.vy + b2.mass * b2.vy) / 0.85,
+        color: '#E38452',
+        tempK: 4200,
+        maxTrail: 240,
+      });
+
+      // Tiny twin probes differing by dx = 1e-5!
+      const pAlpha = makeBody({
+        name: 'Probe α',
+        type: 'planet',
+        mass: 1e-7,
+        radius: 0.028,
+        x: 0.0,
+        y: -0.95,
+        vx: 1.38,
+        vy: 0.14,
+        color: '#6CE0C8',
+        noRoche: true,
+        maxTrail: 460,
+        tracerTag: 'alpha',
+      });
+      const pBeta = makeBody({
+        name: 'Probe β',
+        type: 'planet',
+        mass: 1e-7,
+        radius: 0.028,
+        x: 1e-5,
+        y: -0.95,
+        vx: 1.38,
+        vy: 0.14,
+        color: '#F07167',
+        noRoche: true,
+        maxTrail: 460,
+        tracerTag: 'beta',
+      });
+
+      return { bodies: [b1, b2, b3, pAlpha, pBeta], particles: [] };
+    },
+  },
+  {
+    id: 'solar',
+    name: 'Resonant System',
+    subtitle: 'Laplace-resonant planets & grazing comet',
+    description:
+      'Four planets in harmonic resonance plus an eccentric comet that chimes on every periapsis dive. Drag anywhere to slingshot a rogue star or new planet into the system.',
+    recommendedDt: 0.0045,
+    timeScale: 1.0,
+    zoom: 2.35,
+    softening: 1e-5,
+    allowRoche: true,
+    allowMergers: true,
+    gwStrength: 0,
+    coRotateDefault: false,
+    showLagrangeDefault: false,
+    build() {
+      const M = 2.6;
+      const specs = [
+        { name: 'Icarus', r: 0.56, m: 0.004, type: 'planet', color: '#D49B6A', angle: 0.3, ecc: 0.04 },
+        { name: 'Aurelia', r: 0.92, m: 0.011, type: 'planet', color: '#7BB6C7', angle: 2.1, ecc: 0.02 },
+        { name: 'Hyperion', r: 1.42, m: 0.045, type: 'giant', color: '#E3B071', angle: 4.0, ecc: 0.03 },
+        { name: 'Boreas', r: 2.02, m: 0.028, type: 'giant', color: '#9CB5CE', angle: 5.4, ecc: 0.04 },
+        // High-eccentricity grazing comet
+        { name: 'Halley', r: 2.25, m: 0.0012, type: 'planet', color: '#EBF4FA', angle: 1.05, ecc: 0.68 },
+      ];
+
+      let px = 0;
+      let py = 0;
+      const bodies = [];
+      for (const s of specs) {
+        // Place at apoapsis for clean inbound plunge on eccentric comet
+        const vCirc = Math.sqrt((G * M) / s.r);
+        const v = vCirc * Math.sqrt(1 - s.ecc);
+        const x = s.r * Math.cos(s.angle);
+        const y = s.r * Math.sin(s.angle);
+        const vx = -v * Math.sin(s.angle);
+        const vy = v * Math.cos(s.angle);
+        px += s.m * vx;
+        py += s.m * vy;
+        bodies.push(
+          makeBody({
+            name: s.name,
+            type: s.type,
+            mass: s.m,
+            x,
+            y,
+            vx,
+            vy,
+            color: s.color,
+            maxTrail: s.name === 'Halley' ? 420 : 280,
+          })
+        );
+      }
+
+      bodies.unshift(
+        makeBody({
+          name: 'Sol',
+          type: 'star',
+          mass: M,
+          x: 0,
+          y: 0,
+          vx: -px / M,
+          vy: -py / M,
+          color: '#F7CE85',
+          tempK: 5800,
+          maxTrail: 120,
+        })
+      );
+
+      return { bodies, particles: [] };
+    },
+  },
+  {
+    id: 'sandbox',
+    name: 'Atelier',
+    subtitle: 'Blank gravitational canvas — build your own cosmos',
+    description:
+      'Start with a lone central star or clear everything. Click and drag to slingshot planets with live trajectory prediction, or hold Shift for instant circular orbits.',
+    recommendedDt: 0.0045,
+    timeScale: 1.0,
+    zoom: 2.1,
+    softening: 1e-4,
+    allowRoche: true,
+    allowMergers: true,
+    gwStrength: 0,
+    coRotateDefault: false,
+    showLagrangeDefault: false,
+    build() {
+      return {
+        bodies: [
+          makeBody({
+            name: 'Prime',
+            type: 'star',
+            mass: 2.2,
+            x: 0,
+            y: 0,
+            vx: 0,
+            vy: 0,
+            color: '#F5CB81',
+            tempK: 5800,
+            maxTrail: 140,
+          }),
+        ],
+        particles: [],
+      };
+    },
+  },
+];
+function getPresetById(id) {
+  return PRESETS.find((p) => p.id === id) || PRESETS[0];
+}
+
+// ===== src/render/spacetime-gl.js =====
+/**
+ * WebGL2 Analytical Spacetime Metric, Iso-Potential Contours,
+ * Gravitational Wave Strain & Schwarzschild Starfield Lensing Renderer.
+ *
+ * Includes a graceful Canvas2D fallback if WebGL2 context creation fails.
+ */
+
+const MAX_BODIES = 24;
+const MAX_RIPPLES = 6;
+
+const VERT_SRC = `#version 300 es
+precision highp float;
+const vec2 POS[3] = vec2[3](
+  vec2(-1.0, -1.0),
+  vec2( 3.0, -1.0),
+  vec2(-1.0,  3.0)
+);
+out vec2 vUv;
+void main() {
+  vec2 p = POS[gl_VertexID];
+  vUv = p * 0.5 + 0.5;
+  gl_Position = vec4(p, 0.0, 1.0);
+}
+`;
+
+const FRAG_SRC = `#version 300 es
+precision highp float;
+
+in vec2 vUv;
+out vec4 fragColor;
+
+uniform vec2 uResolution;
+uniform vec2 uCamPos;
+uniform float uZoom;        // half-height in world units
+uniform float uRotAngle;    // co-rotating frame angle (radians)
+uniform vec2 uBarycenter;
+uniform float uCoRotOmega;  // angular speed for Roche effective potential (0 when inertial)
+uniform float uTime;
+uniform float uTheme;       // 0.0 = Dark Observatory, 1.0 = Archival Light
+uniform float uShowField;   // 0.0..1.0 field/contour visibility
+
+uniform int uBodyCount;
+uniform vec4 uBodies[${MAX_BODIES}]; // xy = pos, z = mass, w = type (0 planet, 1 star, 2 singularity)
+
+// Quadrupole gravitational wave source: xy = center, z = phase, w = strain amplitude
+uniform vec4 uGwSource;
+// Merger ringdown ripples: xy = center, z = radius, w = amplitude
+uniform vec4 uRipples[${MAX_RIPPLES}];
+
+float hash21(vec2 p) {
+  p = fract(p * vec2(234.34, 435.345));
+  p += dot(p, p + 34.23);
+  return fract(p.x * p.y);
+}
+
+// Multi-layer crisp procedural starfield with temperature tinting
+vec3 sampleStarfield(vec2 p) {
+  vec3 acc = vec3(0.0);
+  // Layer 1: sparse brighter field stars
+  vec2 g1 = p * 10.5;
+  vec2 id1 = floor(g1);
+  vec2 f1 = fract(g1) - 0.5;
+  float h1 = hash21(id1);
+  if (h1 > 0.87) {
+    vec2 jitter = vec2(hash21(id1 + 19.3), hash21(id1 + 71.7)) - 0.5;
+    float d = length(f1 - jitter * 0.62);
+    float bright = smoothstep(0.075, 0.008, d) * pow((h1 - 0.87) / 0.13, 1.4);
+    float tint = hash21(id1 + 4.1);
+    vec3 col = mix(vec3(0.97, 0.86, 0.72), vec3(0.80, 0.89, 0.98), tint);
+    acc += col * bright * 0.78;
+  }
+
+  // Layer 2: finer distant dust stars
+  vec2 g2 = p * 23.0 + 17.4;
+  vec2 id2 = floor(g2);
+  vec2 f2 = fract(g2) - 0.5;
+  float h2 = hash21(id2);
+  if (h2 > 0.84) {
+    vec2 jitter = vec2(hash21(id2 + 3.1), hash21(id2 + 11.9)) - 0.5;
+    float d = length(f2 - jitter * 0.65);
+    float bright = smoothstep(0.068, 0.006, d) * ((h2 - 0.84) / 0.16);
+    acc += vec3(0.84, 0.83, 0.80) * bright * 0.34;
+  }
+
+  return acc;
+}
+
+void main() {
+  float aspect = uResolution.x / max(1.0, uResolution.y);
+  vec2 ndc = vUv * 2.0 - 1.0;
+  vec2 screenWorld = vec2(ndc.x * aspect, ndc.y) * uZoom;
+
+  // Inverse rotate screen coordinates into inertial world coordinates
+  float ca = cos(uRotAngle);
+  float sa = sin(uRotAngle);
+  vec2 rotated = vec2(
+    screenWorld.x * ca - screenWorld.y * sa,
+    screenWorld.x * sa + screenWorld.y * ca
+  );
+  vec2 w = rotated + uCamPos;
+
+  // Evaluate exact Newtonian potential, gradient, and Schwarzschild lensing deflection
+  float phi = 0.0;
+  vec2 gradPhi = vec2(0.0);
+  vec2 lensDefl = vec2(0.0);
+  float einsteinGlow = 0.0;
+
+  for (int i = 0; i < ${MAX_BODIES}; i++) {
+    if (i >= uBodyCount) break;
+    vec4 b = uBodies[i];
+    vec2 d = w - b.xy;
+    float r2 = dot(d, d);
+    float soft = (b.w > 1.5) ? 0.005 : 0.012;
+    float invR = inversesqrt(r2 + soft);
+    float m = b.z;
+
+    phi += m * invR;
+    gradPhi += -m * d * (invR * invR * invR);
+
+    // Gravitational lensing deflection (pronounced for singularities, subtle for stars)
+    if (b.w > 0.5) {
+      float lensStrength = (b.w > 1.5) ? 0.032 : 0.0045;
+      float rs2 = (b.w > 1.5) ? 0.0032 : 0.008;
+      lensDefl += -lensStrength * m * d / (r2 + rs2);
+
+      if (b.w > 1.5) {
+        float r = sqrt(r2);
+        float re = 0.092 * sqrt(max(0.25, m));
+        float ring = exp(-pow((r - re) / 0.018, 2.0));
+        einsteinGlow += ring * 0.55;
+      }
+    }
+  }
+
+  // Co-rotating Roche / Jacobi centrifugal potential term reveals exact L1-L5 saddle & hill lobes
+  float rocheTerm = 0.0;
+  vec2 rocheGrad = vec2(0.0);
+  if (abs(uCoRotOmega) > 1e-4) {
+    vec2 rel = w - uBarycenter;
+    float w2 = uCoRotOmega * uCoRotOmega;
+    rocheTerm = 0.5 * w2 * dot(rel, rel);
+    rocheGrad = w2 * rel;
+  }
+
+  // Quadrupole gravitational wave strain (binary inspiral)
+  float gwWave = 0.0;
+  if (uGwSource.w > 0.002) {
+    vec2 gd = w - uGwSource.xy;
+    float gr = length(gd);
+    float theta = atan(gd.y, gd.x);
+    float k = 6.2;
+    float env = smoothstep(0.18, 0.55, gr) * exp(-gr * 0.18);
+    gwWave = sin(2.0 * theta - gr * k + 2.0 * uGwSource.z) * env * uGwSource.w * 0.16;
+  }
+
+  // Expanding merger ringdown ripples
+  float ringWave = 0.0;
+  for (int i = 0; i < ${MAX_RIPPLES}; i++) {
+    vec4 rp = uRipples[i];
+    if (rp.w <= 0.001) continue;
+    float dist = length(w - rp.xy);
+    float delta = dist - rp.z;
+    float packet = exp(-delta * delta * 38.0) * cos(delta * 26.0);
+    ringWave += packet * rp.w * 0.22;
+  }
+
+  float effectivePhi = phi + rocheTerm;
+  // Compress dynamic range logarithmically so contours read cleanly across 3+ orders of magnitude
+  float contourField = log(1.0 + effectivePhi * 1.18) * 4.4 + gwWave * 3.8 + ringWave * 4.2;
+
+  // Screen-space analytical anti-aliased iso-potential contour lines
+  float fw = max(fwidth(contourField), 1e-4);
+  float minorDist = abs(fract(contourField - 0.5) - 0.5) / fw;
+  float minorLine = 1.0 - smoothstep(0.55, 1.45, minorDist);
+
+  float majorField = contourField * 0.25;
+  float majorFw = max(fwidth(majorField), 1e-4);
+  float majorDist = abs(fract(majorField - 0.5) - 0.5) / majorFw;
+  float majorLine = 1.0 - smoothstep(0.6, 1.55, majorDist);
+
+  // Subtle topographic hill-shading of the spacetime relief
+  vec2 totalGrad = gradPhi + rocheGrad * 0.35;
+  vec3 normal = normalize(vec3(-totalGrad * 0.09, 1.0));
+  vec3 lightDir = normalize(vec3(-0.55, 0.65, 0.82));
+  float shade = dot(normal, lightDir);
+  float wellDepth = clamp(log(1.0 + phi * 0.55) * 0.38, 0.0, 1.0);
+
+  // Subtle vignette & fine paper/film micro-grain
+  float vig = 1.0 - smoothstep(0.55, 1.55, length(ndc * vec2(0.85, 0.95)));
+  float grain = (hash21(gl_FragCoord.xy) - 0.5) * 0.022;
+
+  // --- DARK OBSERVATORY PALETTE (Warm Obsidian, Slate, Antique Bronze) ---
+  vec3 darkBase = vec3(0.043, 0.047, 0.058);       // #0B0C0F warm obsidian
+  vec3 darkWell = vec3(0.115, 0.095, 0.076);       // warm bronze-umber gravity trough
+  vec3 darkCol = mix(darkBase, darkWell, wellDepth * 0.72 * uShowField);
+  darkCol += (shade - 0.75) * 0.065 * uShowField;
+
+  // Gravitational wave strain subtle bronze/ivory sheen
+  darkCol += vec3(0.92, 0.74, 0.48) * max(0.0, gwWave + ringWave) * 0.28 * uShowField;
+  darkCol -= vec3(0.04, 0.05, 0.06) * max(0.0, -(gwWave + ringWave)) * 0.35 * uShowField;
+
+  // Lensed procedural starfield behind spacetime contours
+  vec3 stars = sampleStarfield(w * 0.65 + lensDefl * 1.45);
+  darkCol += stars * (0.85 - 0.25 * wellDepth);
+  darkCol += vec3(0.98, 0.87, 0.68) * einsteinGlow * 0.32;
+
+  // Crisp bronze-stone contour lines
+  vec3 darkMinorCol = mix(vec3(0.28, 0.27, 0.25), vec3(0.62, 0.46, 0.30), wellDepth);
+  vec3 darkMajorCol = mix(vec3(0.42, 0.39, 0.35), vec3(0.82, 0.62, 0.38), wellDepth);
+  darkCol = mix(darkCol, darkMinorCol, minorLine * 0.26 * uShowField);
+  darkCol = mix(darkCol, darkMajorCol, majorLine * 0.42 * uShowField);
+  darkCol *= 0.86 + 0.14 * vig;
+  darkCol += grain;
+
+  // --- ARCHIVAL LIGHT PALETTE (Warm Parchment, Copperplate Ink, Terracotta) ---
+  vec3 lightBase = vec3(0.955, 0.941, 0.912);      // #F4F0E8 archival rag paper
+  vec3 lightWell = vec3(0.892, 0.858, 0.806);      // recessed warm parchment shade
+  vec3 lightCol = mix(lightBase, lightWell, wellDepth * 0.78 * uShowField);
+  lightCol += (shade - 0.75) * 0.06 * uShowField;
+
+  // GW strain subtle terracotta/slate wash
+  lightCol -= vec3(0.16, 0.10, 0.06) * max(0.0, gwWave + ringWave) * 0.32 * uShowField;
+  lightCol += vec3(0.03, 0.03, 0.02) * max(0.0, -(gwWave + ringWave)) * 0.25 * uShowField;
+
+  // Engraved copperplate ink contours
+  vec3 lightMinorCol = mix(vec3(0.62, 0.59, 0.54), vec3(0.54, 0.36, 0.25), wellDepth);
+  vec3 lightMajorCol = mix(vec3(0.36, 0.34, 0.31), vec3(0.58, 0.29, 0.18), wellDepth);
+  lightCol = mix(lightCol, lightMinorCol, minorLine * 0.30 * uShowField);
+  lightCol = mix(lightCol, lightMajorCol, majorLine * 0.46 * uShowField);
+  lightCol -= vec3(0.025, 0.022, 0.018) * (1.0 - vig);
+  lightCol += grain * 0.75;
+
+  vec3 col = mix(darkCol, lightCol, uTheme);
+  fragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
+}
+`;
+class SpacetimeRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.gl = null;
+    this.ctx2d = null;
+    this.program = null;
+    this.uniforms = {};
+    this.bodyArray = new Float32Array(MAX_BODIES * 4);
+    this.rippleArray = new Float32Array(MAX_RIPPLES * 4);
+    this.isWebGL = false;
+
+    this._init();
+  }
+
+  _init() {
+    try {
+      const gl = this.canvas.getContext('webgl2', {
+        antialias: false,
+        alpha: false,
+        depth: false,
+        stencil: false,
+        powerPreference: 'high-performance',
+        preserveDrawingBuffer: false,
+      });
+      if (!gl) {
+        this._initFallback();
+        return;
+      }
+
+      const vs = this._compile(gl, gl.VERTEX_SHADER, VERT_SRC);
+      const fs = this._compile(gl, gl.FRAGMENT_SHADER, FRAG_SRC);
+      const prog = gl.createProgram();
+      gl.attachShader(prog, vs);
+      gl.attachShader(prog, fs);
+      gl.linkProgram(prog);
+      if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+        throw new Error(gl.getProgramInfoLog(prog) || 'WebGL2 link failed');
+      }
+      gl.deleteShader(vs);
+      gl.deleteShader(fs);
+
+      this.gl = gl;
+      this.program = prog;
+      this.isWebGL = true;
+
+      const names = [
+        'uResolution',
+        'uCamPos',
+        'uZoom',
+        'uRotAngle',
+        'uBarycenter',
+        'uCoRotOmega',
+        'uTime',
+        'uTheme',
+        'uShowField',
+        'uBodyCount',
+        'uBodies',
+        'uGwSource',
+        'uRipples',
+      ];
+      for (const n of names) {
+        this.uniforms[n] = gl.getUniformLocation(prog, n);
+      }
+    } catch (_err) {
+      this._initFallback();
+    }
+  }
+
+  _compile(gl, type, src) {
+    const shader = gl.createShader(type);
+    gl.shaderSource(shader, src);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+      const log = gl.getShaderInfoLog(shader);
+      gl.deleteShader(shader);
+      throw new Error(`Shader error: ${log}`);
+    }
+    return shader;
+  }
+
+  _initFallback() {
+    this.isWebGL = false;
+    this.ctx2d = this.canvas.getContext('2d');
+  }
+
+  resize(width, height, dpr) {
+    // Cap spacetime shader DPR at 1.5 for rock-solid 60fps even on 4K displays or SwiftShader
+    const glScale = Math.min(dpr, 1.5);
+    const w = Math.max(1, Math.floor(width * glScale));
+    const h = Math.max(1, Math.floor(height * glScale));
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+    if (this.gl) {
+      this.gl.viewport(0, 0, w, h);
+    }
+  }
+
+  render(state) {
+    if (!this.isWebGL) {
+      this._renderFallback(state);
+      return;
+    }
+
+    const gl = this.gl;
+    const u = this.uniforms;
+    const {
+      bodies,
+      camera,
+      barycenter,
+      coRotate,
+      coRotOmega,
+      time,
+      isLight,
+      showField,
+      gwSource,
+      ripples,
+    } = state;
+
+    gl.useProgram(this.program);
+
+    gl.uniform2f(u.uResolution, this.canvas.width, this.canvas.height);
+    gl.uniform2f(u.uCamPos, camera.x, camera.y);
+    gl.uniform1f(u.uZoom, camera.zoom);
+    gl.uniform1f(u.uRotAngle, camera.rotAngle);
+    gl.uniform2f(u.uBarycenter, barycenter.x, barycenter.y);
+    gl.uniform1f(u.uCoRotOmega, coRotate ? coRotOmega : 0);
+    gl.uniform1f(u.uTime, time);
+    gl.uniform1f(u.uTheme, isLight ? 1.0 : 0.0);
+    gl.uniform1f(u.uShowField, showField ? 1.0 : 0.0);
+
+    // Sort by mass descending so the most gravitating bodies always get GPU contour slots
+    const sorted = bodies.slice().sort((a, b) => b.mass - a.mass);
+    const count = Math.min(sorted.length, MAX_BODIES);
+    for (let i = 0; i < count; i++) {
+      const b = sorted[i];
+      const base = i * 4;
+      this.bodyArray[base] = b.x;
+      this.bodyArray[base + 1] = b.y;
+      this.bodyArray[base + 2] = b.mass;
+      this.bodyArray[base + 3] = b.isCompact ? 2.0 : b.isStar ? 1.0 : 0.0;
+    }
+
+    gl.uniform1i(u.uBodyCount, count);
+    gl.uniform4fv(u.uBodies, this.bodyArray);
+
+    if (gwSource) {
+      gl.uniform4f(u.uGwSource, gwSource.cx, gwSource.cy, gwSource.phase, gwSource.strainAmp);
+    } else {
+      gl.uniform4f(u.uGwSource, 0, 0, 0, 0);
+    }
+
+    this.rippleArray.fill(0);
+    if (ripples) {
+      const rc = Math.min(ripples.length, MAX_RIPPLES);
+      for (let i = 0; i < rc; i++) {
+        const rp = ripples[i];
+        const base = i * 4;
+        this.rippleArray[base] = rp.x;
+        this.rippleArray[base + 1] = rp.y;
+        this.rippleArray[base + 2] = rp.radius;
+        this.rippleArray[base + 3] = rp.amplitude;
+      }
+    }
+    gl.uniform4fv(u.uRipples, this.rippleArray);
+
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+  }
+
+  _renderFallback(state) {
+    const ctx = this.ctx2d;
+    if (!ctx) return;
+    const w = this.canvas.width;
+    const h = this.canvas.height;
+    ctx.fillStyle = state.isLight ? '#F4F0E8' : '#0B0C0F';
+    ctx.fillRect(0, 0, w, h);
+
+    if (!state.showField) return;
+
+    // Minimalist concentric potential rings fallback when WebGL2 is unavailable
+    const { bodies, camera, isLight } = state;
+    const scale = h / (2 * camera.zoom);
+    const ca = Math.cos(-camera.rotAngle);
+    const sa = Math.sin(-camera.rotAngle);
+
+    ctx.save();
+    ctx.strokeStyle = isLight ? 'rgba(92, 62, 42, 0.14)' : 'rgba(180, 140, 92, 0.14)';
+    ctx.lineWidth = 1;
+    for (const b of bodies) {
+      if (b.mass < 0.02) continue;
+      const dx = b.x - camera.x;
+      const dy = b.y - camera.y;
+      const sx = w * 0.5 + (dx * ca - dy * sa) * scale;
+      const sy = h * 0.5 - (dx * sa + dy * ca) * scale;
+      for (let k = 1; k <= 5; k++) {
+        ctx.beginPath();
+        ctx.arc(sx, sy, k * Math.sqrt(b.mass) * 0.22 * scale, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+}
+
+// ===== src/render/overlay-2d.js =====
+/**
+ * HiDPI 2D Celestial & Scientific Annotation Overlay Renderer.
+ *
+ * Renders velocity-tapered orbital ribbons, ring/debris particles, blackbody stars,
+ * sunlit planets, relativistic singularities, exact Lagrange points (L1-L5),
+ * barycenter reticle, and real-time slingshot trajectory predictions.
+ */
+
+function hexToRgb(hex) {
+  const clean = hex.replace('#', '');
+  const num = parseInt(clean, 16);
+  return {
+    r: (num >> 16) & 255,
+    g: (num >> 8) & 255,
+    b: num & 255,
+  };
+}
+
+function rgba(hex, alpha) {
+  const { r, g, b } = hexToRgb(hex);
+  return `rgba(${r}, ${g}, ${b}, ${alpha})`;
+}
+
+/**
+ * In archival light mode, shift very pale stellar pastels slightly richer so they
+ * keep crisp editorial contrast against warm parchment.
+ */
+function inkColor(hex, isLight) {
+  if (!isLight) return hex;
+  const { r, g, b } = hexToRgb(hex);
+  const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
+  if (lum > 0.62) {
+    const f = 0.56;
+    const nr = Math.round(r * f);
+    const ng = Math.round(g * f);
+    const nb = Math.round(b * f);
+    return `rgb(${nr}, ${ng}, ${nb})`;
+  }
+  return hex;
+}
+class CelestialOverlayRenderer {
+  constructor(canvas) {
+    this.canvas = canvas;
+    this.ctx = canvas.getContext('2d');
+    this.width = 1;
+    this.height = 1;
+    this.dpr = 1;
+  }
+
+  resize(width, height, dpr) {
+    this.width = Math.max(1, width);
+    this.height = Math.max(1, height);
+    this.dpr = Math.min(dpr, 2);
+    const w = Math.floor(this.width * this.dpr);
+    const h = Math.floor(this.height * this.dpr);
+    if (this.canvas.width !== w || this.canvas.height !== h) {
+      this.canvas.width = w;
+      this.canvas.height = h;
+    }
+  }
+
+  worldToScreen(wx, wy, camera) {
+    const dx = wx - camera.x;
+    const dy = wy - camera.y;
+    const ca = Math.cos(-camera.rotAngle);
+    const sa = Math.sin(-camera.rotAngle);
+    const rx = dx * ca - dy * sa;
+    const ry = dx * sa + dy * ca;
+    const scale = this.height / (2 * camera.zoom);
+    return {
+      x: this.width * 0.5 + rx * scale,
+      y: this.height * 0.5 - ry * scale,
+      scale,
+    };
+  }
+
+  screenToWorld(sx, sy, camera) {
+    const scale = this.height / (2 * camera.zoom);
+    const rx = (sx - this.width * 0.5) / scale;
+    const ry = -(sy - this.height * 0.5) / scale;
+    const ca = Math.cos(camera.rotAngle);
+    const sa = Math.sin(camera.rotAngle);
+    return {
+      x: camera.x + (rx * ca - ry * sa),
+      y: camera.y + (rx * sa + ry * ca),
+    };
+  }
+
+  render(state) {
+    const ctx = this.ctx;
+    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    ctx.clearRect(0, 0, this.width, this.height);
+
+    const {
+      bodies,
+      particles,
+      camera,
+      barycenter,
+      lagrange,
+      showTrails,
+      showLagrange,
+      selectedId,
+      launchPreview,
+      isLight,
+      time,
+      coRotate,
+      eventsFlash,
+    } = state;
+
+    const scale = this.height / (2 * camera.zoom);
+
+    // 1. Barycenter precision crosshair
+    if (barycenter && bodies.length > 1) {
+      this._drawBarycenter(ctx, barycenter, camera, isLight);
+    }
+
+    // 2. Ring / Trojan / Roche debris particles
+    if (particles && particles.length > 0) {
+      this._drawParticles(ctx, particles, camera, isLight);
+    }
+
+    // 3. Lagrange points & equilateral reference geometry (crisp over Trojan swarms)
+    if (showLagrange && lagrange) {
+      this._drawLagrange(ctx, lagrange, bodies, camera, isLight);
+    }
+
+    // 4. Orbital wake ribbons
+    if (showTrails) {
+      this._drawTrails(ctx, bodies, camera, isLight, coRotate);
+    }
+
+    // 5. Real-time slingshot predictive trajectory
+    if (launchPreview) {
+      this._drawLaunchPreview(ctx, launchPreview, camera, isLight, scale);
+    }
+
+    // 6. Merger & Roche shock flash rings
+    if (eventsFlash && eventsFlash.length > 0) {
+      this._drawEventFlashes(ctx, eventsFlash, camera, scale);
+    }
+
+    // 7. Celestial bodies (sorted so lighter bodies appear cleanly over large coronas)
+    const primaryStar = bodies.find((b) => b.isStar) || bodies[0] || null;
+    for (let i = 0; i < bodies.length; i++) {
+      this._drawBody(ctx, bodies[i], primaryStar, camera, scale, isLight, time, bodies[i].id === selectedId);
+    }
+  }
+
+  _drawBarycenter(ctx, barycenter, camera, isLight) {
+    const p = this.worldToScreen(barycenter.x, barycenter.y, camera);
+    if (p.x < -20 || p.x > this.width + 20 || p.y < -20 || p.y > this.height + 20) return;
+
+    ctx.save();
+    ctx.strokeStyle = isLight ? 'rgba(65, 58, 50, 0.38)' : 'rgba(215, 202, 182, 0.32)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 4.5, 0, Math.PI * 2);
+    ctx.moveTo(p.x - 9, p.y);
+    ctx.lineTo(p.x + 9, p.y);
+    ctx.moveTo(p.x, p.y - 9);
+    ctx.lineTo(p.x, p.y + 9);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  _drawLagrange(ctx, lagrange, bodies, camera, isLight) {
+    const p1 = bodies.find((b) => b.id === lagrange.primaryIds[0]);
+    const p2 = bodies.find((b) => b.id === lagrange.primaryIds[1]);
+    if (!p1 || !p2) return;
+
+    const s1 = this.worldToScreen(p1.x, p1.y, camera);
+    const s2 = this.worldToScreen(p2.x, p2.y, camera);
+    const l4 = this.worldToScreen(lagrange.points[3].x, lagrange.points[3].y, camera);
+    const l5 = this.worldToScreen(lagrange.points[4].x, lagrange.points[4].y, camera);
+
+    ctx.save();
+    // Delicate equilateral geometry lines connecting M1, M2, L4, L5
+    ctx.strokeStyle = isLight ? 'rgba(130, 82, 48, 0.22)' : 'rgba(220, 178, 120, 0.16)';
+    ctx.setLineDash([3, 5]);
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(s1.x, s1.y);
+    ctx.lineTo(l4.x, l4.y);
+    ctx.lineTo(s2.x, s2.y);
+    ctx.lineTo(l5.x, l5.y);
+    ctx.closePath();
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    ctx.textBaseline = 'middle';
+    const halo = isLight ? 'rgba(244, 240, 232, 0.85)' : 'rgba(11, 12, 15, 0.85)';
+
+    for (const pt of lagrange.points) {
+      const sp = this.worldToScreen(pt.x, pt.y, camera);
+      if (sp.x < -30 || sp.x > this.width + 30 || sp.y < -30 || sp.y > this.height + 30) continue;
+
+      if (pt.stable) {
+        // Stable equilateral diamond marker (L4 / L5)
+        ctx.strokeStyle = isLight ? 'rgba(26, 118, 102, 0.92)' : 'rgba(126, 206, 190, 0.92)';
+        ctx.lineWidth = 1.4;
+        ctx.beginPath();
+        ctx.moveTo(sp.x, sp.y - 6);
+        ctx.lineTo(sp.x + 6, sp.y);
+        ctx.lineTo(sp.x, sp.y + 6);
+        ctx.lineTo(sp.x - 6, sp.y);
+        ctx.closePath();
+        ctx.stroke();
+        ctx.fillStyle = isLight ? 'rgba(24, 112, 96, 0.96)' : 'rgba(156, 228, 214, 0.96)';
+      } else {
+        // Unstable collinear saddle crosshair (L1 / L2 / L3)
+        ctx.strokeStyle = isLight ? 'rgba(140, 84, 52, 0.72)' : 'rgba(222, 182, 128, 0.72)';
+        ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(sp.x - 4.5, sp.y - 4.5);
+        ctx.lineTo(sp.x + 4.5, sp.y + 4.5);
+        ctx.moveTo(sp.x + 4.5, sp.y - 4.5);
+        ctx.lineTo(sp.x - 4.5, sp.y + 4.5);
+        ctx.stroke();
+        ctx.fillStyle = isLight ? 'rgba(116, 72, 46, 0.9)' : 'rgba(226, 192, 146, 0.9)';
+      }
+
+      const tx = sp.x + 10;
+      const ty = sp.y;
+      ctx.lineWidth = 3.5;
+      ctx.strokeStyle = halo;
+      ctx.strokeText(pt.label, tx, ty);
+      ctx.fillText(pt.label, tx, ty);
+    }
+    ctx.restore();
+  }
+
+  _drawParticles(ctx, particles, camera, isLight) {
+    const scale = this.height / (2 * camera.zoom);
+    const ca = Math.cos(-camera.rotAngle);
+    const sa = Math.sin(-camera.rotAngle);
+    const hw = this.width * 0.5;
+    const hh = this.height * 0.5;
+
+    ctx.save();
+    for (let i = 0; i < particles.length; i++) {
+      const p = particles[i];
+      const dx = p.x - camera.x;
+      const dy = p.y - camera.y;
+      const sx = hw + (dx * ca - dy * sa) * scale;
+      const sy = hh - (dx * sa + dy * ca) * scale;
+      if (sx < -6 || sx > this.width + 6 || sy < -6 || sy > this.height + 6) continue;
+
+      const alpha = p.alpha * Math.max(0, Math.min(1, p.life));
+      if (alpha < 0.02) continue;
+
+      ctx.globalAlpha = isLight ? Math.min(0.95, alpha * 1.1) : alpha;
+      ctx.fillStyle = inkColor(p.color, isLight);
+      const r = p.size;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  _drawTrails(ctx, bodies, camera, isLight, coRotate) {
+    const scale = this.height / (2 * camera.zoom);
+    const hw = this.width * 0.5;
+    const hh = this.height * 0.5;
+
+    ctx.save();
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+
+    for (let bIdx = 0; bIdx < bodies.length; bIdx++) {
+      const b = bodies[bIdx];
+      const trail = b.trail;
+      const len = trail.length;
+      if (len < 2) continue;
+
+      const baseColor = inkColor(b.color, isLight);
+      const isTracer = Boolean(b.tracerTag);
+      const maxWidth = isTracer ? 2.4 : b.isStar || b.isCompact ? 2.1 : 1.65;
+
+      // Batch trail into 10 smooth fade-graded segments for crisp 60fps performance
+      const chunks = 10;
+      const chunkSize = Math.max(1, Math.floor((len - 1) / chunks));
+
+      for (let c = 0; c < chunks; c++) {
+        const start = c * chunkSize;
+        if (start >= len - 1) break;
+        const end = c === chunks - 1 ? len - 1 : Math.min(len - 1, (c + 1) * chunkSize);
+        const frac = (c + 1) / chunks;
+        const alpha = (isLight ? 0.68 : 0.72) * frac * frac;
+
+        ctx.beginPath();
+        for (let k = start; k <= end; k++) {
+          const pt = trail[k];
+          // In co-rotating mode, project each historical point using the angle it was recorded at
+          // relative to the barycenter so tadpole/epicycle trails draw accurately!
+          let wx = pt.x;
+          let wy = pt.y;
+          let ang = -camera.rotAngle;
+          if (coRotate && pt.rotAngle !== undefined) {
+            ang = -pt.rotAngle;
+            wx = pt.x - pt.bx + camera.x;
+            wy = pt.y - pt.by + camera.y;
+          }
+          const dx = wx - camera.x;
+          const dy = wy - camera.y;
+          const ca = Math.cos(ang);
+          const sa = Math.sin(ang);
+          const sx = hw + (dx * ca - dy * sa) * scale;
+          const sy = hh - (dx * sa + dy * ca) * scale;
+          if (k === start) ctx.moveTo(sx, sy);
+          else ctx.lineTo(sx, sy);
+        }
+
+        ctx.strokeStyle = baseColor;
+        ctx.globalAlpha = alpha;
+        ctx.lineWidth = Math.max(0.65, maxWidth * (0.35 + 0.65 * frac));
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+  }
+
+  _drawBody(ctx, body, primaryStar, camera, scale, isLight, time, isSelected) {
+    const sp = this.worldToScreen(body.x, body.y, camera);
+    const r = Math.max(body.tracerTag ? 4.2 : 3.6, body.radius * scale);
+    if (sp.x < -r * 5 - 30 || sp.x > this.width + r * 5 + 30 || sp.y < -r * 5 - 30 || sp.y > this.height + r * 5 + 30) {
+      return;
+    }
+
+    ctx.save();
+
+    // Periapsis harmonic pulse ring
+    if (body.periapsisFlash > 0.01) {
+      const f = body.periapsisFlash;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r + (1 - f) * Math.max(24, r * 2.6), 0, Math.PI * 2);
+      ctx.strokeStyle = inkColor(body.color, isLight);
+      ctx.globalAlpha = f * 0.62;
+      ctx.lineWidth = 1.4;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    if (body.isCompact) {
+      // Relativistic Black Hole / Singularity: warm photon ring + obsidian event horizon
+      const coronaR = r * 3.4;
+      const glow = ctx.createRadialGradient(sp.x, sp.y, r * 0.85, sp.x, sp.y, coronaR);
+      if (isLight) {
+        glow.addColorStop(0, 'rgba(182, 114, 52, 0.45)');
+        glow.addColorStop(0.35, 'rgba(164, 96, 44, 0.16)');
+        glow.addColorStop(1, 'rgba(164, 96, 44, 0)');
+      } else {
+        glow.addColorStop(0, 'rgba(255, 232, 186, 0.72)');
+        glow.addColorStop(0.24, 'rgba(232, 162, 88, 0.28)');
+        glow.addColorStop(0.55, 'rgba(196, 112, 56, 0.08)');
+        glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      }
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, coronaR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Event horizon shadow
+      ctx.fillStyle = '#050507';
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r * 0.96, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Razor-sharp photon sphere ring
+      ctx.strokeStyle = isLight ? '#9A5B2A' : '#FFF1D2';
+      ctx.lineWidth = Math.max(1.3, r * 0.11);
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r * 1.04, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (body.isStar) {
+      // Luminous Blackbody Star: soft multi-tier corona + limb darkening photosphere
+      const coronaR = r * (isLight ? 2.4 : 4.2);
+      const glow = ctx.createRadialGradient(sp.x, sp.y, r * 0.4, sp.x, sp.y, coronaR);
+      if (isLight) {
+        glow.addColorStop(0, rgba(body.color, 0.45));
+        glow.addColorStop(0.45, rgba(body.color, 0.16));
+        glow.addColorStop(1, rgba(body.color, 0));
+      } else {
+        glow.addColorStop(0, rgba(body.color, 0.56));
+        glow.addColorStop(0.28, rgba(body.color, 0.22));
+        glow.addColorStop(0.62, rgba(body.color, 0.06));
+        glow.addColorStop(1, rgba(body.color, 0));
+      }
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, coronaR, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Limb-darkened stellar photosphere
+      const core = ctx.createRadialGradient(sp.x - r * 0.18, sp.y - r * 0.18, r * 0.08, sp.x, sp.y, r);
+      core.addColorStop(0, isLight ? '#FFFDF7' : '#FFFDF8');
+      core.addColorStop(0.55, body.color);
+      core.addColorStop(1, inkColor(body.color, true));
+      ctx.fillStyle = core;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      if (isLight) {
+        ctx.strokeStyle = 'rgba(72, 48, 28, 0.35)';
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
+    } else {
+      // Planet / Gas Giant / Probe with directional illumination from primary star
+      let lx = -0.5;
+      let ly = -0.5;
+      if (primaryStar && primaryStar.id !== body.id) {
+        const starSp = this.worldToScreen(primaryStar.x, primaryStar.y, camera);
+        const dx = starSp.x - sp.x;
+        const dy = starSp.y - sp.y;
+        const d = Math.hypot(dx, dy) || 1;
+        lx = dx / d;
+        ly = dy / d;
+      }
+
+      const bodyColor = inkColor(body.color, isLight);
+      const grad = ctx.createRadialGradient(
+        sp.x + lx * r * 0.38,
+        sp.y + ly * r * 0.38,
+        r * 0.08,
+        sp.x,
+        sp.y,
+        r * 1.06
+      );
+      grad.addColorStop(0, '#FFFFFF');
+      grad.addColorStop(0.28, bodyColor);
+      grad.addColorStop(1, isLight ? 'rgba(34, 30, 26, 0.82)' : 'rgba(10, 12, 16, 0.92)');
+
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Crisp specular rim on illuminated edge
+      ctx.strokeStyle = rgba(body.color, isLight ? 0.55 : 0.42);
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+
+      // Subtle tracer label for Chaos Twin probes
+      if (body.tracerTag) {
+        ctx.font = '600 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+        ctx.fillStyle = bodyColor;
+        ctx.fillText(body.tracerTag === 'alpha' ? 'α' : 'β', sp.x + r + 5, sp.y - r - 2);
+      }
+    }
+
+    // Selected body horological precision reticle
+    if (isSelected) {
+      const rr = r + 9;
+      ctx.save();
+      ctx.translate(sp.x, sp.y);
+      ctx.rotate(time * 0.35);
+      ctx.strokeStyle = isLight ? 'rgba(42, 36, 30, 0.78)' : 'rgba(244, 206, 138, 0.85)';
+      ctx.lineWidth = 1.25;
+      for (let q = 0; q < 4; q++) {
+        const a0 = q * (Math.PI / 2) + 0.25;
+        const a1 = a0 + 0.55;
+        ctx.beginPath();
+        ctx.arc(0, 0, rr, a0, a1);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  _drawLaunchPreview(ctx, preview, camera, isLight, scale) {
+    const { anchor, velocity, prediction, candidate } = preview;
+    const start = this.worldToScreen(anchor.x, anchor.y, camera);
+    const r = Math.max(4.5, candidate.radius * scale);
+
+    ctx.save();
+
+    // 1. Predicted gravitational trajectory curve
+    if (prediction && prediction.points.length > 1) {
+      let curveColor;
+      if (prediction.outcome === 'collision') {
+        curveColor = isLight ? '#B9382C' : '#F06A5E';
+      } else if (prediction.outcome === 'roche') {
+        curveColor = isLight ? '#B65E24' : '#F39B53';
+      } else if (prediction.outcome === 'escape') {
+        curveColor = isLight ? '#2C6A80' : '#8ED4EA';
+      } else {
+        curveColor = isLight ? '#8F6226' : '#F3C77C';
+      }
+
+      const pts = prediction.points;
+      const chunks = 8;
+      const step = Math.max(1, Math.floor((pts.length - 1) / chunks));
+      ctx.setLineDash([5, 5]);
+      ctx.lineWidth = 1.6;
+      ctx.strokeStyle = curveColor;
+
+      for (let c = 0; c < chunks; c++) {
+        const s0 = c * step;
+        if (s0 >= pts.length - 1) break;
+        const s1 = c === chunks - 1 ? pts.length - 1 : Math.min(pts.length - 1, (c + 1) * step);
+        ctx.globalAlpha = (1 - c / chunks) * 0.82;
+        ctx.beginPath();
+        for (let i = s0; i <= s1; i++) {
+          const sp = this.worldToScreen(pts[i].x, pts[i].y, camera);
+          if (i === s0) ctx.moveTo(sp.x, sp.y);
+          else ctx.lineTo(sp.x, sp.y);
+        }
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.globalAlpha = 1;
+    }
+
+    // 2. Velocity launch vector handle
+    const vScale = 0.55;
+    const tip = this.worldToScreen(anchor.x + velocity.vx * vScale, anchor.y + velocity.vy * vScale, camera);
+    ctx.strokeStyle = isLight ? 'rgba(42, 36, 30, 0.78)' : 'rgba(242, 236, 224, 0.85)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.moveTo(start.x, start.y);
+    ctx.lineTo(tip.x, tip.y);
+    ctx.stroke();
+
+    // Arrowhead
+    const angle = Math.atan2(tip.y - start.y, tip.x - start.x);
+    if (Math.hypot(tip.x - start.x, tip.y - start.y) > 8) {
+      ctx.beginPath();
+      ctx.moveTo(tip.x, tip.y);
+      ctx.lineTo(tip.x - 8 * Math.cos(angle - 0.35), tip.y - 8 * Math.sin(angle - 0.35));
+      ctx.moveTo(tip.x, tip.y);
+      ctx.lineTo(tip.x - 8 * Math.cos(angle + 0.35), tip.y - 8 * Math.sin(angle + 0.35));
+      ctx.stroke();
+    }
+
+    // Ghost body preview circle
+    ctx.fillStyle = rgba(candidate.color, 0.55);
+    ctx.strokeStyle = isLight ? '#2C251E' : '#F6F0E4';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.arc(start.x, start.y, r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    // Clean live telemetry pill next to cursor
+    const speed = Math.hypot(velocity.vx, velocity.vy);
+    const badge =
+      prediction.outcome === 'collision'
+        ? 'IMPACT'
+        : prediction.outcome === 'roche'
+          ? 'ROCHE SHRED'
+          : prediction.outcome === 'escape'
+            ? 'ESCAPE'
+            : 'BOUND ORBIT';
+    const text = `v ${speed.toFixed(2)}  ·  ${badge}`;
+    ctx.font = '500 12px ui-monospace, SFMono-Regular, Menlo, monospace';
+    const tw = ctx.measureText(text).width;
+    const bx = Math.min(this.width - tw - 24, Math.max(12, start.x + 16));
+    const by = Math.max(52, start.y - 26);
+
+    ctx.fillStyle = isLight ? 'rgba(248, 244, 236, 0.92)' : 'rgba(14, 16, 21, 0.88)';
+    ctx.strokeStyle = isLight ? 'rgba(60, 50, 40, 0.25)' : 'rgba(220, 198, 166, 0.25)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.roundRect(bx - 8, by - 13, tw + 16, 24, 6);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = isLight ? '#241F1A' : '#EDE7DC';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(text, bx, by - 1);
+
+    ctx.restore();
+  }
+
+  _drawEventFlashes(ctx, flashes, camera, scale) {
+    ctx.save();
+    for (const fl of flashes) {
+      const sp = this.worldToScreen(fl.x, fl.y, camera);
+      const rad = fl.radius * scale;
+      ctx.beginPath();
+      ctx.arc(sp.x, sp.y, rad, 0, Math.PI * 2);
+      ctx.strokeStyle = rgba(fl.color || '#F5C97D', fl.alpha * 0.78);
+      ctx.lineWidth = 1.8;
+      ctx.stroke();
+    }
+    ctx.restore();
+  }
+}
+
+// ===== src/audio/harmonica.js =====
+/**
+ * Procedural Polyphonic Orbital Audio Engine (Web Audio API).
+ *
+ * Synthesizes warm acoustic plucks via discrete Karplus–Strong string modeling,
+ * layered with soft harmonic overtones and a procedurally generated stereo
+ * convolution reverb tail. Zero external audio assets required.
+ */
+
+const SCALES = {
+  lydian: [1, 9 / 8, 5 / 4, 45 / 32, 3 / 2, 27 / 16, 15 / 8],
+  pentatonic: [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3],
+  dorian: [1, 9 / 8, 6 / 5, 4 / 3, 3 / 2, 5 / 3, 9 / 5],
+};
+class OrbitalHarmonica {
+  constructor() {
+    this.ctx = null;
+    this.master = null;
+    this.dry = null;
+    this.wet = null;
+    this.convolver = null;
+    this.enabled = false;
+    this.scaleName = 'lydian';
+    this.rootHz = 130.81; // C3
+    this._lastTriggerMs = 0;
+    this._bufferCache = new Map();
+  }
+
+  _ensureContext() {
+    if (this.ctx) {
+      if (this.ctx.state === 'suspended') {
+        this.ctx.resume().catch(() => {});
+      }
+      return true;
+    }
+
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return false;
+
+    const ctx = new AudioCtx();
+    const master = ctx.createGain();
+    master.gain.value = 0.55;
+
+    // Gentle soft-clip / dynamics compressor to guarantee clean polyphony
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -16;
+    comp.knee.value = 18;
+    comp.ratio.value = 4;
+    comp.attack.value = 0.008;
+    comp.release.value = 0.25;
+
+    const dry = ctx.createGain();
+    dry.gain.value = 0.62;
+
+    const wet = ctx.createGain();
+    wet.gain.value = 0.48;
+
+    const convolver = ctx.createConvolver();
+    convolver.buffer = this._createReverbImpulse(ctx, 2.7, 2.9);
+
+    dry.connect(comp);
+    wet.connect(convolver);
+    convolver.connect(comp);
+    comp.connect(master);
+    master.connect(ctx.destination);
+
+    this.ctx = ctx;
+    this.master = master;
+    this.dry = dry;
+    this.wet = wet;
+    this.convolver = convolver;
+    return true;
+  }
+
+  _createReverbImpulse(ctx, durationSec, decay) {
+    const rate = ctx.sampleRate;
+    const length = Math.floor(rate * durationSec);
+    const impulse = ctx.createBuffer(2, length, rate);
+
+    for (let ch = 0; ch < 2; ch++) {
+      const data = impulse.getChannelData(ch);
+      let lp = 0;
+      for (let i = 0; i < length; i++) {
+        const t = i / length;
+        const env = Math.pow(1 - t, decay) * Math.min(1, i / (rate * 0.012));
+        const noise = Math.random() * 2 - 1;
+        // One-pole lowpass darkening over tail for warm wooden chamber resonance
+        const coeff = 0.28 + 0.55 * t;
+        lp = lp * coeff + noise * (1 - coeff);
+        data[i] = lp * env;
+      }
+    }
+    return impulse;
+  }
+
+  setEnabled(flag) {
+    this.enabled = Boolean(flag);
+    if (this.enabled) {
+      this._ensureContext();
+    }
+  }
+
+  setScale(name) {
+    if (SCALES[name]) {
+      this.scaleName = name;
+    }
+  }
+
+  _quantizeFrequency(normalizedPitch) {
+    const scale = SCALES[this.scaleName] || SCALES.lydian;
+    const clamped = Math.max(0, Math.min(0.999, normalizedPitch));
+    const totalDegrees = scale.length * 3; // 3 full octaves (C3 -> C6)
+    const idx = Math.floor(clamped * totalDegrees);
+    const octave = Math.floor(idx / scale.length);
+    const deg = idx % scale.length;
+    return this.rootHz * Math.pow(2, octave) * scale[deg];
+  }
+
+  /**
+   * Generate a discrete Karplus–Strong plucked string AudioBuffer at exact frequency.
+   */
+  _getKarplusBuffer(freqHz, durationSec = 2.1, damping = 0.994) {
+    const key = `${Math.round(freqHz * 10)}_${Math.round(damping * 1000)}`;
+    if (this._bufferCache.has(key)) {
+      return this._bufferCache.get(key);
+    }
+
+    const ctx = this.ctx;
+    const sr = ctx.sampleRate;
+    const length = Math.floor(sr * durationSec);
+    const period = Math.max(8, Math.round(sr / freqHz));
+    const buf = ctx.createBuffer(1, length, sr);
+    const out = buf.getChannelData(0);
+
+    // Warm plucked excitation burst (filtered noise + soft sine fundamental)
+    const delay = new Float32Array(period);
+    let smooth = 0;
+    for (let i = 0; i < period; i++) {
+      const n = Math.random() * 2 - 1;
+      smooth = smooth * 0.52 + n * 0.48;
+      delay[i] = smooth * 0.68 + Math.sin((2 * Math.PI * i) / period) * 0.32;
+    }
+
+    let ptr = 0;
+    let prev = delay[period - 1];
+    for (let i = 0; i < length; i++) {
+      const cur = delay[ptr];
+      const next = 0.5 * (cur + prev) * damping;
+      delay[ptr] = next;
+      prev = cur;
+      // Soft attack taper over first 3ms to remove click
+      const env = i < 120 ? i / 120 : 1;
+      out[i] = cur * env;
+      ptr = (ptr + 1) % period;
+    }
+
+    if (this._bufferCache.size > 72) {
+      const oldest = this._bufferCache.keys().next().value;
+      this._bufferCache.delete(oldest);
+    }
+    this._bufferCache.set(key, buf);
+    return buf;
+  }
+
+  _playPluck(freqHz, velocity = 0.5, pan = 0, duration = 2.0) {
+    if (!this.enabled || !this._ensureContext()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const src = ctx.createBufferSource();
+    src.buffer = this._getKarplusBuffer(freqHz, duration, 0.9945);
+
+    const gain = ctx.createGain();
+    const vol = Math.min(0.26, Math.max(0.03, velocity * 0.22));
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.0006, now + duration);
+
+    const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+    if (panner) {
+      panner.pan.setValueAtTime(Math.max(-0.85, Math.min(0.85, pan)), now);
+      src.connect(gain);
+      gain.connect(panner);
+      panner.connect(this.dry);
+      panner.connect(this.wet);
+    } else {
+      src.connect(gain);
+      gain.connect(this.dry);
+      gain.connect(this.wet);
+    }
+
+    src.start(now);
+    src.stop(now + duration + 0.05);
+
+    // Subtle glass-harmonic overtone chime (octave or fifth above)
+    const osc = ctx.createOscillator();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freqHz * 2, now);
+    const overtoneGain = ctx.createGain();
+    overtoneGain.gain.setValueAtTime(0.0001, now);
+    overtoneGain.gain.linearRampToValueAtTime(vol * 0.18, now + 0.018);
+    overtoneGain.gain.exponentialRampToValueAtTime(0.0004, now + duration * 0.65);
+
+    osc.connect(overtoneGain);
+    overtoneGain.connect(this.wet);
+    osc.start(now);
+    osc.stop(now + duration * 0.7);
+  }
+
+  /**
+   * Trigger a harmonic pluck when a body reaches orbital periapsis (closest approach).
+   */
+  triggerPeriapsis(body, distance, speed, pan = 0) {
+    if (!this.enabled) return;
+    const nowMs = performance.now();
+    if (nowMs - this._lastTriggerMs < 110) return;
+    this._lastTriggerMs = nowMs;
+
+    // Closer orbits and lighter bodies chime higher; heavier/outer bodies resonate deeper
+    const distScore = 1 - Math.min(1, Math.log(1 + distance * 1.1) / 1.75);
+    const massBias = body.mass > 0.5 ? -0.22 : body.mass > 0.04 ? -0.06 : 0.08;
+    const freq = this._quantizeFrequency(distScore + massBias);
+    const vel = Math.min(1.0, 0.25 + speed * 0.26);
+    this._playPluck(freq, vel, pan, 2.2);
+  }
+
+  /**
+   * Gentle resonant pluck when releasing a newly launched body.
+   */
+  triggerLaunch(body, speed, pan = 0) {
+    if (!this.enabled) return;
+    const pitch = body.isCompact ? 0.14 : body.isStar ? 0.28 : body.type === 'giant' ? 0.48 : 0.72;
+    const freq = this._quantizeFrequency(pitch);
+    this._playPluck(freq, Math.min(0.85, 0.35 + speed * 0.2), pan, 1.9);
+  }
+
+  /**
+   * Deep resonant sub-harmonic gong + harmonic fifth on gravitational merger.
+   */
+  triggerMerger(intensity = 0.8, pan = 0) {
+    if (!this.enabled || !this._ensureContext()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+
+    const baseFreq = this.rootHz * 0.5; // C2 (~65.4 Hz)
+    const freqs = [baseFreq, baseFreq * 1.5, baseFreq * 2.01];
+
+    freqs.forEach((f, idx) => {
+      const osc = ctx.createOscillator();
+      osc.type = idx === 0 ? 'sine' : 'triangle';
+      osc.frequency.setValueAtTime(f * 1.06, now);
+      osc.frequency.exponentialRampToValueAtTime(f, now + 0.18);
+
+      const g = ctx.createGain();
+      const peak = (idx === 0 ? 0.24 : 0.09) * Math.min(1.2, intensity);
+      g.gain.setValueAtTime(0.0005, now);
+      g.gain.linearRampToValueAtTime(peak, now + 0.025);
+      g.gain.exponentialRampToValueAtTime(0.0005, now + 2.8 - idx * 0.4);
+
+      const panner = ctx.createStereoPanner ? ctx.createStereoPanner() : null;
+      if (panner) {
+        panner.pan.setValueAtTime(Math.max(-0.7, Math.min(0.7, pan)), now);
+        osc.connect(g);
+        g.connect(panner);
+        panner.connect(this.dry);
+        panner.connect(this.wet);
+      } else {
+        osc.connect(g);
+        g.connect(this.dry);
+        g.connect(this.wet);
+      }
+
+      osc.start(now);
+      osc.stop(now + 2.9);
+    });
+  }
+
+  /**
+   * Delicate cascading crystalline arpeggio when a body shreds past the Roche limit.
+   */
+  triggerRoche(pan = 0) {
+    if (!this.enabled || !this._ensureContext()) return;
+    const offsets = [0.58, 0.68, 0.77, 0.86, 0.94];
+    offsets.forEach((normPitch, idx) => {
+      setTimeout(() => {
+        if (!this.enabled) return;
+        const freq = this._quantizeFrequency(normPitch);
+        this._playPluck(freq, 0.34 - idx * 0.04, pan + (idx - 2) * 0.12, 1.4);
+      }, idx * 55);
+    });
+  }
+}
+
+// ===== src/ui/telemetry.js =====
+function formatSci(val) {
+  if (!Number.isFinite(val)) return '—';
+  const abs = Math.abs(val);
+  if (abs === 0) return '0.00';
+  if (abs < 1e-3 || abs >= 1e4) {
+    return val.toExponential(2);
+  }
+  return val.toFixed(4);
+}
+
+/**
+ * Manages the collapsible Scientific Telemetry & Body Inspector drawer,
+ * live Hamiltonian conservation metrics, sparkline / Lyapunov plotter,
+ * and numerical integrator switcher.
+ */
+class TelemetryPanel {
+  constructor(elements, callbacks) {
+    this.el = elements;
+    this.cb = callbacks;
+    this.history = [];
+    this.maxHistory = 140;
+    this.sparkCtx = this.el.sparkCanvas.getContext('2d');
+    this._bind();
+  }
+
+  _bind() {
+    this.el.closeBtn.addEventListener('click', () => this.cb.onClose());
+
+    this.el.integratorBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const method = btn.dataset.integrator;
+        this.cb.onChangeIntegrator(method);
+      });
+    });
+
+    this.el.scaleBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const scale = btn.dataset.scale;
+        this.cb.onChangeScale(scale);
+      });
+    });
+
+    this.el.speedSlider.addEventListener('input', (e) => {
+      this.cb.onChangeSpeed(parseFloat(e.target.value));
+    });
+
+    this.el.rocheToggle.addEventListener('change', (e) => {
+      this.cb.onToggleRoche(e.target.checked);
+    });
+
+    this.el.followBtn.addEventListener('click', () => this.cb.onFollowSelected());
+    this.el.kickBtn.addEventListener('click', () => this.cb.onKickSelected());
+    this.el.ringBtn.addEventListener('click', () => this.cb.onSpawnRingSelected());
+    this.el.deleteBtn.addEventListener('click', () => this.cb.onDeleteSelected());
+  }
+
+  resetHistory() {
+    this.history.length = 0;
+  }
+
+  recordSample(sample) {
+    this.history.push(sample);
+    if (this.history.length > this.maxHistory) {
+      this.history.shift();
+    }
+  }
+
+  syncSettings(state) {
+    this.el.integratorBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.integrator === state.integrator);
+    });
+    this.el.scaleBtns.forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.scale === state.audioScale);
+    });
+    this.el.speedSlider.value = String(state.timeScale);
+    this.el.speedReadout.textContent = `${state.timeScale.toFixed(2)}×`;
+    this.el.rocheToggle.checked = state.allowRoche;
+  }
+
+  update(state) {
+    const { invariants, initialEnergy, simTime, timeDir, bodies, selectedId, followId, isLight, lyapunovDist } = state;
+
+    const denom = Math.max(1e-6, Math.abs(initialEnergy));
+    const relDrift = Math.abs(invariants.E - initialEnergy) / denom;
+
+    // Update dock badge even when drawer is collapsed
+    const driftText = relDrift < 1e-12 ? '<1e-12' : relDrift.toExponential(1);
+    this.el.dockDriftBadge.textContent = `ΔE ${driftText}`;
+    this.el.dockDriftBadge.classList.remove('warn', 'danger');
+    if (relDrift > 1e-2) this.el.dockDriftBadge.classList.add('danger');
+    else if (relDrift > 1e-4) this.el.dockDriftBadge.classList.add('warn');
+
+    if (this.el.drawer.classList.contains('hidden')) return;
+
+    this.el.valEnergy.textContent = formatSci(invariants.E);
+    this.el.valDrift.textContent = driftText;
+    this.el.valDrift.className = 'metric-val font-mono-num ' + (relDrift > 1e-2 ? 'danger' : relDrift > 1e-4 ? 'warn' : 'good');
+    this.el.valAngMom.textContent = formatSci(invariants.L);
+    this.el.valVirial.textContent = invariants.virial.toFixed(3);
+    this.el.valTime.textContent = `${simTime.toFixed(2)} (${timeDir < 0 ? 'REV' : 'FWD'})`;
+    this.el.valCounts.textContent = `${bodies.length} bodies · ${state.particleCount} dust`;
+
+    // Sparkline title & plot
+    const isChaos = lyapunovDist !== null && Number.isFinite(lyapunovDist);
+    if (isChaos) {
+      this.el.sparkTitle.textContent = `Lyapunov log₁₀|Δr|`;
+      this.el.sparkReadout.textContent = lyapunovDist.toExponential(2);
+    } else {
+      this.el.sparkTitle.textContent = `Energy Drift log₁₀|ΔE/E₀|`;
+      this.el.sparkReadout.textContent = driftText;
+    }
+
+    this._drawSparkline(isChaos, isLight);
+
+    // Selected body inspector
+    const selected = bodies.find((b) => b.id === selectedId) || null;
+    if (!selected) {
+      this.el.inspectorEmpty.style.display = 'block';
+      this.el.inspectorBody.style.display = 'none';
+    } else {
+      this.el.inspectorEmpty.style.display = 'none';
+      this.el.inspectorBody.style.display = 'flex';
+      this.el.selName.textContent = `${selected.name} (${selected.type})`;
+      this.el.selMass.textContent = selected.mass < 0.001 ? selected.mass.toExponential(1) : selected.mass.toFixed(3);
+      this.el.selSpeed.textContent = Math.hypot(selected.vx, selected.vy).toFixed(3);
+
+      const orb = computeOsculatingElements(selected, bodies);
+      if (orb) {
+        this.el.selEcc.textContent = orb.eccentricity.toFixed(3);
+        this.el.selAxis.textContent = Number.isFinite(orb.semiMajorAxis) ? orb.semiMajorAxis.toFixed(3) : '∞';
+        this.el.selPeriod.textContent = Number.isFinite(orb.period) ? orb.period.toFixed(2) : 'Unbound';
+        this.el.selPrimary.textContent = orb.primaryName;
+      } else {
+        this.el.selEcc.textContent = '—';
+        this.el.selAxis.textContent = '—';
+        this.el.selPeriod.textContent = '—';
+        this.el.selPrimary.textContent = 'Isolated';
+      }
+      this.el.followBtn.classList.toggle('active', followId === selected.id);
+      this.el.followBtn.textContent = followId === selected.id ? 'Following' : 'Follow';
+    }
+  }
+
+  _drawSparkline(isChaos, isLight) {
+    const canvas = this.el.sparkCanvas;
+    const rect = canvas.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(10, Math.floor(rect.width * dpr));
+    const h = Math.max(10, Math.floor(rect.height * dpr));
+    if (canvas.width !== w || canvas.height !== h) {
+      canvas.width = w;
+      canvas.height = h;
+    }
+
+    const ctx = this.sparkCtx;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const cw = rect.width;
+    const ch = rect.height;
+    ctx.clearRect(0, 0, cw, ch);
+
+    if (this.history.length < 2) return;
+
+    const vals = this.history.map((s) => {
+      if (isChaos) {
+        return Math.log10(Math.max(1e-7, s.lyapunov ?? 1e-7));
+      }
+      return Math.log10(Math.max(1e-13, s.relDrift));
+    });
+
+    const minY = isChaos ? -6 : -12;
+    const maxY = isChaos ? 1.2 : 0.5;
+
+    // Reference hairline ticks
+    ctx.strokeStyle = isLight ? 'rgba(60, 50, 40, 0.12)' : 'rgba(235, 224, 206, 0.1)';
+    ctx.lineWidth = 1;
+    for (let g = 1; g <= 3; g++) {
+      const y = (ch * g) / 4;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(cw, y);
+      ctx.stroke();
+    }
+
+    const strokeCol = isChaos
+      ? isLight
+        ? '#B53A2E'
+        : '#F07167'
+      : isLight
+        ? '#247868'
+        : '#7EC4B5';
+
+    const fillCol = isChaos
+      ? isLight
+        ? 'rgba(181, 58, 46, 0.14)'
+        : 'rgba(240, 113, 103, 0.16)'
+      : isLight
+        ? 'rgba(36, 120, 104, 0.14)'
+        : 'rgba(126, 196, 181, 0.16)';
+
+    ctx.beginPath();
+    for (let i = 0; i < vals.length; i++) {
+      const x = (i / (this.maxHistory - 1)) * cw;
+      const norm = Math.max(0, Math.min(1, (vals[i] - minY) / (maxY - minY)));
+      const y = ch - 6 - norm * (ch - 12);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = strokeCol;
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+
+    // Subtle shaded area under curve
+    const lastX = ((vals.length - 1) / (this.maxHistory - 1)) * cw;
+    ctx.lineTo(lastX, ch);
+    ctx.lineTo(0, ch);
+    ctx.closePath();
+    ctx.fillStyle = fillCol;
+    ctx.fill();
+  }
+}
+
+// ===== src/main.js =====
+const PLANET_SWATCHES = ['#7FB8C9', '#D99E6B', '#92C19E', '#DFB67E', '#C4A6B8', '#A7BED3'];
+let _swatchIdx = 0;
+
+function pickSwatch(type) {
+  if (type === 'star') return '#F5CB81';
+  if (type === 'singularity') return '#FCE7BF';
+  if (type === 'giant') return '#DEAC72';
+  const c = PLANET_SWATCHES[_swatchIdx % PLANET_SWATCHES.length];
+  _swatchIdx += 1;
+  return c;
+}
+
+class AphelionApp {
+  constructor() {
+    this.spacetimeCanvas = document.getElementById('spacetime-canvas');
+    this.overlayCanvas = document.getElementById('overlay-canvas');
+
+    this.spacetime = new SpacetimeRenderer(this.spacetimeCanvas);
+    this.overlay = new CelestialOverlayRenderer(this.overlayCanvas);
+    this.engine = new SymplecticEngine();
+    this.harmonica = new OrbitalHarmonica();
+
+    this.bodies = [];
+    this.particles = [];
+    this.ripples = [];
+    this.eventFlashes = [];
+
+    this.preset = PRESETS[0];
+    this.integrator = 'yoshida4';
+    this.paused = false;
+    this.timeDir = 1;
+    this.timeScale = 1.0;
+    this.simTime = 0;
+    this.wallTime = 0;
+    this.initialEnergy = 0;
+    this.allowRoche = true;
+    this.allowMergers = true;
+    this.gwStrength = 0;
+    this.gwSource = null;
+
+    this.showField = true;
+    this.showTrails = true;
+    this.showLagrange = false;
+    this.coRotate = false;
+    this.autoOrbit = false;
+    this.launchType = 'planet';
+    this.selectedId = null;
+    this.followId = null;
+    this.audioScale = 'lydian';
+    this.isLight = document.documentElement.classList.contains('light');
+    this._userPinnedTheme = false;
+
+    this.camera = {
+      x: 0,
+      y: 0,
+      zoom: 1.6,
+      targetZoom: 1.6,
+      rotAngle: 0,
+    };
+
+    // Pointer interaction state
+    this.dragState = null;
+    this.panState = null;
+    this.activePointers = new Map();
+    this.pinchStart = null;
+    this.lastClickInfo = { time: 0, id: null };
+    this._toastTimer = null;
+    this._frameCounter = 0;
+
+    this._cacheDom();
+    this._initTelemetry();
+    this._buildPresetButtons();
+    this._bindControls();
+    this._bindPointerEvents();
+    this._bindKeyboard();
+    this._applyTheme(this.isLight);
+    this._handleResize();
+
+    window.addEventListener('resize', () => this._handleResize());
+    window.addEventListener('themechange', () => {
+      if (!this._userPinnedTheme) {
+        this._applyTheme(document.documentElement.classList.contains('light'));
+      }
+    });
+
+    this.loadPreset('figure8');
+    this._lastRaf = performance.now();
+    requestAnimationFrame((t) => this._loop(t));
+  }
+
+  _cacheDom() {
+    this.dom = {
+      presetStrip: document.getElementById('preset-strip'),
+      playBtn: document.getElementById('btn-play'),
+      reverseBtn: document.getElementById('btn-reverse'),
+      audioBtn: document.getElementById('btn-audio'),
+      themeBtn: document.getElementById('btn-theme'),
+      zenBtn: document.getElementById('btn-zen'),
+      zenRestoreBtn: document.getElementById('btn-zen-restore'),
+      autoOrbitBtn: document.getElementById('btn-auto-orbit'),
+      coRotateBtn: document.getElementById('btn-corotate'),
+      lagrangeBtn: document.getElementById('btn-lagrange'),
+      fieldBtn: document.getElementById('btn-field'),
+      ringToolBtn: document.getElementById('btn-add-ring'),
+      telemetryBtn: document.getElementById('btn-telemetry'),
+      resetBtn: document.getElementById('btn-reset'),
+      clearBtn: document.getElementById('btn-clear'),
+      launchBtns: Array.from(document.querySelectorAll('[data-launch-type]')),
+      captionCard: document.getElementById('caption-card'),
+      captionTitle: document.getElementById('caption-title'),
+      captionSub: document.getElementById('caption-sub'),
+      captionDesc: document.getElementById('caption-desc'),
+      captionClose: document.getElementById('caption-close'),
+      toast: document.getElementById('event-toast'),
+    };
+  }
+
+  _initTelemetry() {
+    this.telemetry = new TelemetryPanel(
+      {
+        drawer: document.getElementById('telemetry-drawer'),
+        closeBtn: document.getElementById('btn-close-telemetry'),
+        dockDriftBadge: document.getElementById('dock-drift-badge'),
+        integratorBtns: Array.from(document.querySelectorAll('[data-integrator]')),
+        scaleBtns: Array.from(document.querySelectorAll('[data-scale]')),
+        speedSlider: document.getElementById('slider-speed'),
+        speedReadout: document.getElementById('readout-speed'),
+        rocheToggle: document.getElementById('toggle-roche'),
+        valEnergy: document.getElementById('val-energy'),
+        valDrift: document.getElementById('val-drift'),
+        valAngMom: document.getElementById('val-angmom'),
+        valVirial: document.getElementById('val-virial'),
+        valTime: document.getElementById('val-time'),
+        valCounts: document.getElementById('val-counts'),
+        sparkTitle: document.getElementById('spark-title'),
+        sparkReadout: document.getElementById('spark-readout'),
+        sparkCanvas: document.getElementById('spark-canvas'),
+        inspectorEmpty: document.getElementById('inspector-empty'),
+        inspectorBody: document.getElementById('inspector-body'),
+        selName: document.getElementById('sel-name'),
+        selMass: document.getElementById('sel-mass'),
+        selSpeed: document.getElementById('sel-speed'),
+        selEcc: document.getElementById('sel-ecc'),
+        selAxis: document.getElementById('sel-axis'),
+        selPeriod: document.getElementById('sel-period'),
+        selPrimary: document.getElementById('sel-primary'),
+        followBtn: document.getElementById('btn-sel-follow'),
+        kickBtn: document.getElementById('btn-sel-kick'),
+        ringBtn: document.getElementById('btn-sel-ring'),
+        deleteBtn: document.getElementById('btn-sel-delete'),
+      },
+      {
+        onClose: () => this.toggleTelemetry(false),
+        onChangeIntegrator: (method) => {
+          this.integrator = method;
+          this._syncUI();
+          const label =
+            method === 'yoshida4'
+              ? 'Yoshida 4th-Order Symplectic'
+              : method === 'verlet'
+                ? 'Velocity Verlet (2nd-Order Symplectic)'
+                : 'Forward Euler (Non-Symplectic — Watch Energy Drift)';
+          this.showToast(`Integrator: ${label}`);
+        },
+        onChangeScale: (scale) => {
+          this.audioScale = scale;
+          this.harmonica.setScale(scale);
+          this._syncUI();
+        },
+        onChangeSpeed: (val) => {
+          this.timeScale = val;
+          this._syncUI();
+        },
+        onToggleRoche: (checked) => {
+          this.allowRoche = checked;
+          this._syncUI();
+        },
+        onFollowSelected: () => {
+          if (!this.selectedId) return;
+          this.followId = this.followId === this.selectedId ? null : this.selectedId;
+          this.showToast(this.followId ? 'Camera locked to body' : 'Camera unlocked');
+        },
+        onKickSelected: () => {
+          const b = this.bodies.find((item) => item.id === this.selectedId);
+          if (!b) return;
+          b.vx *= 1.1;
+          b.vy *= 1.1;
+          this._rebaselineEnergy();
+          this.showToast(`Applied +10% Δv burn to ${b.name}`);
+        },
+        onSpawnRingSelected: () => {
+          const b = this.bodies.find((item) => item.id === this.selectedId);
+          this.spawnRingAround(b || null);
+        },
+        onDeleteSelected: () => {
+          if (!this.selectedId) return;
+          const idx = this.bodies.findIndex((b) => b.id === this.selectedId);
+          if (idx >= 0) {
+            const name = this.bodies[idx].name;
+            this.bodies.splice(idx, 1);
+            if (this.followId === this.selectedId) this.followId = null;
+            this.selectedId = null;
+            this._rebaselineEnergy();
+            this.showToast(`Removed ${name}`);
+          }
+        },
+      }
+    );
+  }
+
+  _buildPresetButtons() {
+    this.dom.presetStrip.innerHTML = '';
+    this.presetButtons = new Map();
+    for (const p of PRESETS) {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'preset-btn';
+      btn.textContent = p.name;
+      btn.title = p.subtitle;
+      btn.dataset.presetId = p.id;
+      btn.addEventListener('click', () => this.loadPreset(p.id));
+      this.dom.presetStrip.appendChild(btn);
+      this.presetButtons.set(p.id, btn);
+    }
+  }
+
+  _bindControls() {
+    this.dom.playBtn.addEventListener('click', () => this.togglePause());
+    this.dom.reverseBtn.addEventListener('click', () => this.toggleReverse());
+    this.dom.audioBtn.addEventListener('click', () => this.toggleAudio());
+    this.dom.themeBtn.addEventListener('click', () => {
+      this._userPinnedTheme = true;
+      this._applyTheme(!this.isLight);
+    });
+    this.dom.zenBtn.addEventListener('click', () => this.toggleZen(true));
+    this.dom.zenRestoreBtn.addEventListener('click', () => this.toggleZen(false));
+
+    this.dom.autoOrbitBtn.addEventListener('click', () => {
+      this.autoOrbit = !this.autoOrbit;
+      this._syncUI();
+      this.showToast(this.autoOrbit ? 'Auto-Circular Orbit Assist ON' : 'Manual Slingshot Mode');
+    });
+
+    this.dom.coRotateBtn.addEventListener('click', () => {
+      this.coRotate = !this.coRotate;
+      for (const b of this.bodies) b.trail.length = 0;
+      if (!this.coRotate) {
+        this.camera.rotAngle = 0;
+      }
+      this._syncUI();
+      this.showToast(this.coRotate ? 'Co-Rotating Frame + Roche Contours ON' : 'Inertial Reference Frame');
+    });
+
+    this.dom.lagrangeBtn.addEventListener('click', () => {
+      this.showLagrange = !this.showLagrange;
+      this._syncUI();
+    });
+
+    this.dom.fieldBtn.addEventListener('click', () => {
+      this.showField = !this.showField;
+      this._syncUI();
+    });
+
+    this.dom.ringToolBtn.addEventListener('click', () => {
+      const target = this.bodies.find((b) => b.id === this.selectedId) || null;
+      this.spawnRingAround(target);
+    });
+
+    this.dom.telemetryBtn.addEventListener('click', () => this.toggleTelemetry());
+    this.dom.resetBtn.addEventListener('click', () => this.loadPreset(this.preset.id));
+    this.dom.clearBtn.addEventListener('click', () => {
+      this.bodies = [];
+      this.particles = [];
+      this.ripples = [];
+      this.gwSource = null;
+      this.selectedId = null;
+      this.followId = null;
+      this.simTime = 0;
+      this.initialEnergy = 0;
+      this.telemetry.resetHistory();
+      this.showToast('Cleared canvas — click & drag to create bodies');
+    });
+
+    this.dom.launchBtns.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        this.launchType = btn.dataset.launchType;
+        this._syncUI();
+      });
+    });
+
+    this.dom.captionClose.addEventListener('click', () => {
+      this.dom.captionCard.style.display = 'none';
+    });
+  }
+
+  _bindKeyboard() {
+    window.addEventListener('keydown', (e) => {
+      if (e.target && (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA')) return;
+      if (e.metaKey || e.ctrlKey) return;
+
+      const key = e.key.toLowerCase();
+      if (e.code === 'Space') {
+        e.preventDefault();
+        this.togglePause();
+      } else if (key === 'r') {
+        this.toggleReverse();
+      } else if (key === 't') {
+        this.toggleTelemetry();
+      } else if (key === 'c') {
+        this.dom.coRotateBtn.click();
+      } else if (key === 'l') {
+        this.dom.lagrangeBtn.click();
+      } else if (key === 'f') {
+        this.dom.fieldBtn.click();
+      } else if (key === 'm') {
+        this.toggleAudio();
+      } else if (key === 'h') {
+        this.toggleZen(!document.body.classList.contains('zen-mode'));
+      } else if (key === '0' || e.key === 'Backspace') {
+        this.loadPreset(this.preset.id);
+      } else if (key >= '1' && key <= String(PRESETS.length)) {
+        const idx = parseInt(key, 10) - 1;
+        if (PRESETS[idx]) this.loadPreset(PRESETS[idx].id);
+      }
+    });
+  }
+
+  _bindPointerEvents() {
+    const el = this.overlayCanvas;
+
+    el.addEventListener('contextmenu', (e) => e.preventDefault());
+
+    el.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = el.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const before = this.overlay.screenToWorld(sx, sy, this.camera);
+
+      const factor = Math.exp(e.deltaY * 0.0012);
+      this.camera.zoom = Math.max(0.35, Math.min(14, this.camera.zoom * factor));
+      this.camera.targetZoom = this.camera.zoom;
+
+      if (!this.followId && !this.coRotate) {
+        const after = this.overlay.screenToWorld(sx, sy, this.camera);
+        this.camera.x += before.x - after.x;
+        this.camera.y += before.y - after.y;
+      }
+    }, { passive: false });
+
+    el.addEventListener('pointerdown', (e) => {
+      el.setPointerCapture(e.pointerId);
+      const rect = el.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      this.activePointers.set(e.pointerId, { x: sx, y: sy });
+
+      // Two-finger touch pinch/pan
+      if (this.activePointers.size === 2) {
+        this.dragState = null;
+        this.panState = null;
+        const pts = Array.from(this.activePointers.values());
+        this.pinchStart = {
+          dist: Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)),
+          zoom: this.camera.zoom,
+          midX: (pts[0].x + pts[1].x) * 0.5,
+          midY: (pts[0].y + pts[1].y) * 0.5,
+          camX: this.camera.x,
+          camY: this.camera.y,
+        };
+        return;
+      }
+
+      // Right/Middle button or Alt-drag pans the viewport
+      if (e.button === 2 || e.button === 1 || e.altKey) {
+        this.followId = null;
+        this.panState = {
+          pointerId: e.pointerId,
+          startX: sx,
+          startY: sy,
+          camX: this.camera.x,
+          camY: this.camera.y,
+        };
+        el.classList.add('is-panning');
+        return;
+      }
+
+      // Hit-test existing bodies for selection / follow
+      const hit = this._pickBody(sx, sy);
+      if (hit) {
+        const now = performance.now();
+        const isDouble = this.lastClickInfo.id === hit.id && now - this.lastClickInfo.time < 340;
+        this.lastClickInfo = { time: now, id: hit.id };
+        this.selectedId = hit.id;
+        if (isDouble) {
+          this.followId = this.followId === hit.id ? null : hit.id;
+          this.showToast(this.followId ? `Following ${hit.name}` : 'Camera unlocked');
+        }
+        return;
+      }
+
+      // Otherwise begin slingshot launch with real-time predictive orbital arc
+      const anchor = this.overlay.screenToWorld(sx, sy, this.camera);
+      const spec = BODY_TYPES[this.launchType] || BODY_TYPES.planet;
+      const candidate = makeBody({
+        type: spec.id,
+        mass: spec.mass,
+        radius: spec.radius,
+        density: spec.density,
+        tempK: spec.tempK,
+        color: pickSwatch(spec.id),
+        x: anchor.x,
+        y: anchor.y,
+      });
+
+      const useCirc = this.autoOrbit || e.shiftKey;
+      const baseVel = useCirc ? computeCircularVelocity(this.bodies, anchor.x, anchor.y) : { vx: 0, vy: 0 };
+
+      this.dragState = {
+        pointerId: e.pointerId,
+        startScreenX: sx,
+        startScreenY: sy,
+        anchor,
+        candidate,
+        useCirc,
+        baseVel,
+        velocity: { vx: baseVel.vx, vy: baseVel.vy },
+        prediction: predictTrajectory(
+          this.bodies,
+          { ...candidate, vx: baseVel.vx, vy: baseVel.vy },
+          260,
+          0.012,
+          this.preset.softening
+        ),
+      };
+    });
+
+    el.addEventListener('pointermove', (e) => {
+      const rect = el.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+
+      if (this.activePointers.has(e.pointerId)) {
+        this.activePointers.set(e.pointerId, { x: sx, y: sy });
+      }
+
+      // Pinch zoom
+      if (this.activePointers.size === 2 && this.pinchStart) {
+        const pts = Array.from(this.activePointers.values());
+        const dist = Math.max(10, Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y));
+        const ratio = this.pinchStart.dist / dist;
+        this.camera.zoom = Math.max(0.35, Math.min(14, this.pinchStart.zoom * ratio));
+        return;
+      }
+
+      if (this.panState && this.panState.pointerId === e.pointerId) {
+        const dxScreen = sx - this.panState.startX;
+        const dyScreen = sy - this.panState.startY;
+        const scale = this.overlay.height / (2 * this.camera.zoom);
+        const rx = -dxScreen / scale;
+        const ry = dyScreen / scale;
+        const ca = Math.cos(this.camera.rotAngle);
+        const sa = Math.sin(this.camera.rotAngle);
+        this.camera.x = this.panState.camX + (rx * ca - ry * sa);
+        this.camera.y = this.panState.camY + (rx * sa + ry * ca);
+        return;
+      }
+
+      if (this.dragState && this.dragState.pointerId === e.pointerId) {
+        const curWorld = this.overlay.screenToWorld(sx, sy, this.camera);
+        const dpx = Math.hypot(sx - this.dragState.startScreenX, sy - this.dragState.startScreenY);
+        const useCirc = this.autoOrbit || e.shiftKey;
+
+        let vx;
+        let vy;
+        if (useCirc && dpx < 10) {
+          vx = this.dragState.baseVel.vx;
+          vy = this.dragState.baseVel.vy;
+        } else if (useCirc) {
+          vx = this.dragState.baseVel.vx + (curWorld.x - this.dragState.anchor.x) * 1.15;
+          vy = this.dragState.baseVel.vy + (curWorld.y - this.dragState.anchor.y) * 1.15;
+        } else {
+          vx = (curWorld.x - this.dragState.anchor.x) * 1.75;
+          vy = (curWorld.y - this.dragState.anchor.y) * 1.75;
+        }
+
+        this.dragState.velocity = { vx, vy };
+        this.dragState.prediction = predictTrajectory(
+          this.bodies,
+          { ...this.dragState.candidate, vx, vy },
+          260,
+          0.012,
+          this.preset.softening
+        );
+      }
+    });
+
+    const endPointer = (e) => {
+      this.activePointers.delete(e.pointerId);
+      if (this.activePointers.size < 2) {
+        this.pinchStart = null;
+      }
+
+      if (this.panState && this.panState.pointerId === e.pointerId) {
+        this.panState = null;
+        el.classList.remove('is-panning');
+      }
+
+      if (this.dragState && this.dragState.pointerId === e.pointerId) {
+        const ds = this.dragState;
+        const body = ds.candidate;
+        body.vx = ds.velocity.vx;
+        body.vy = ds.velocity.vy;
+
+        // If user just tapped without dragging in manual mode & there's a dominant attractor,
+        // politely auto-circularize so quick clicks also produce graceful orbits!
+        const dpx = Math.hypot(
+          e.clientX - el.getBoundingClientRect().left - ds.startScreenX,
+          e.clientY - el.getBoundingClientRect().top - ds.startScreenY
+        );
+        if (dpx < 6 && !ds.useCirc && this.bodies.length > 0) {
+          const circ = computeCircularVelocity(this.bodies, body.x, body.y);
+          body.vx = circ.vx;
+          body.vy = circ.vy;
+        }
+
+        this.bodies.push(body);
+        this.selectedId = body.id;
+        this._rebaselineEnergy();
+
+        const sp = this.overlay.worldToScreen(body.x, body.y, this.camera);
+        const pan = (sp.x / Math.max(1, this.overlay.width)) * 2 - 1;
+        this.harmonica.triggerLaunch(body, Math.hypot(body.vx, body.vy), pan);
+
+        this.dragState = null;
+      }
+    };
+
+    el.addEventListener('pointerup', endPointer);
+    el.addEventListener('pointercancel', endPointer);
+  }
+
+  _pickBody(sx, sy) {
+    const scale = this.overlay.height / (2 * this.camera.zoom);
+    let best = null;
+    let bestDist = Infinity;
+    for (const b of this.bodies) {
+      const sp = this.overlay.worldToScreen(b.x, b.y, this.camera);
+      const hitR = Math.max(16, b.radius * scale + 8);
+      const d = Math.hypot(sp.x - sx, sp.y - sy);
+      if (d <= hitR && d < bestDist) {
+        best = b;
+        bestDist = d;
+      }
+    }
+    return best;
+  }
+
+  loadPreset(id) {
+    const preset = getPresetById(id);
+    this.preset = preset;
+    const built = preset.build();
+    this.bodies = built.bodies;
+    this.particles = built.particles;
+    this.ripples = [];
+    this.eventFlashes = [];
+    this.gwSource = null;
+
+    this.simTime = 0;
+    this.timeDir = 1;
+    this.paused = false;
+    this.timeScale = preset.timeScale;
+    this.allowRoche = preset.allowRoche;
+    this.allowMergers = preset.allowMergers;
+    this.gwStrength = preset.gwStrength;
+    this.coRotate = preset.coRotateDefault;
+    this.showLagrange = preset.showLagrangeDefault;
+
+    this.selectedId = null;
+    this.followId = null;
+    this.camera.x = 0;
+    this.camera.y = 0;
+    this.camera.zoom = preset.zoom;
+    this.camera.targetZoom = preset.zoom;
+    this.camera.rotAngle = 0;
+
+    this.telemetry.resetHistory();
+    this._rebaselineEnergy();
+
+    // Update caption card
+    this.dom.captionTitle.textContent = preset.name;
+    this.dom.captionSub.textContent = preset.subtitle;
+    this.dom.captionDesc.textContent = preset.description;
+
+    // Auto-open telemetry drawer on Chaos Twin so user immediately sees Lyapunov curve
+    if (preset.id === 'chaos' && window.innerWidth >= 760) {
+      this.toggleTelemetry(true);
+    }
+
+    this._syncUI();
+  }
+
+  _rebaselineEnergy() {
+    const inv = computeSystemInvariants(this.bodies, this.preset.softening);
+    this.initialEnergy = inv.E;
+  }
+
+  spawnRingAround(targetBody = null) {
+    let host = targetBody;
+    if (!host && this.bodies.length > 0) {
+      host = this.bodies.reduce((best, b) => (b.mass > best.mass ? b : best), this.bodies[0]);
+    }
+    if (!host) {
+      this.showToast('Place a star or giant first to wrap a ring');
+      return;
+    }
+
+    const count = 110;
+    const maxTotal = 950;
+    if (this.particles.length + count > maxTotal) {
+      this.particles.splice(0, this.particles.length + count - maxTotal);
+    }
+
+    const rMin = Math.max(host.radius * 2.4, 0.28);
+    const rMax = rMin + Math.max(0.32, Math.sqrt(host.mass) * 0.45);
+    const palette = ['#E9D5B4', '#D7B98E', '#C9D6DF', '#E1C59A'];
+
+    for (let i = 0; i < count; i++) {
+      const r = rMin + Math.random() * (rMax - rMin);
+      const theta = Math.random() * Math.PI * 2;
+      const v = Math.sqrt((G * host.mass) / r);
+      this.particles.push({
+        x: host.x + r * Math.cos(theta),
+        y: host.y + r * Math.sin(theta),
+        vx: host.vx - v * Math.sin(theta),
+        vy: host.vy + v * Math.cos(theta),
+        color: palette[i % palette.length],
+        size: 1.0 + Math.random() * 1.1,
+        alpha: 0.62 + Math.random() * 0.28,
+        life: 1.0,
+        decay: 0,
+      });
+    }
+
+    this.showToast(`Spawned 110-body Keplerian ring around ${host.name}`);
+  }
+
+  togglePause() {
+    this.paused = !this.paused;
+    this._syncUI();
+  }
+
+  toggleReverse() {
+    this.timeDir *= -1;
+    this._syncUI();
+    this.showToast(
+      this.timeDir < 0
+        ? 'Time Reversed — Symplectic Rewind Active'
+        : 'Time Forward'
+    );
+  }
+
+  toggleAudio() {
+    const next = !this.harmonica.enabled;
+    this.harmonica.setEnabled(next);
+    this._syncUI();
+    if (next) {
+      this.showToast('Harmonic Resonance ON — Periapsis Plucks Active');
+      this.harmonica.triggerLaunch({ isStar: false, isCompact: false, type: 'planet' }, 1.2, 0);
+    } else {
+      this.showToast('Audio Muted');
+    }
+  }
+
+  toggleTelemetry(force = null) {
+    const drawer = document.getElementById('telemetry-drawer');
+    const willOpen = force !== null ? force : drawer.classList.contains('hidden');
+    drawer.classList.toggle('hidden', !willOpen);
+    this._syncUI();
+  }
+
+  toggleZen(enable) {
+    document.body.classList.toggle('zen-mode', enable);
+  }
+
+  _applyTheme(isLight) {
+    this.isLight = Boolean(isLight);
+    document.body.dataset.theme = this.isLight ? 'light' : 'dark';
+    this._syncUI();
+  }
+
+  showToast(message) {
+    const el = this.dom.toast;
+    el.textContent = message;
+    el.classList.add('visible');
+    if (this._toastTimer) clearTimeout(this._toastTimer);
+    this._toastTimer = setTimeout(() => {
+      el.classList.remove('visible');
+    }, 2400);
+  }
+
+  _syncUI() {
+    for (const [id, btn] of this.presetButtons.entries()) {
+      btn.classList.toggle('active', id === this.preset.id);
+    }
+
+    this.dom.playBtn.innerHTML = this.paused
+      ? '<svg viewBox="0 0 16 16" fill="currentColor"><path d="M4 2.5l10 5.5-10 5.5z"/></svg>'
+      : '<svg viewBox="0 0 16 16" fill="currentColor"><rect x="3.5" y="2.5" width="3.2" height="11" rx="0.8"/><rect x="9.3" y="2.5" width="3.2" height="11" rx="0.8"/></svg>';
+    this.dom.playBtn.title = this.paused ? 'Resume (Space)' : 'Pause (Space)';
+
+    this.dom.reverseBtn.classList.toggle('active', this.timeDir < 0);
+    this.dom.audioBtn.classList.toggle('active', this.harmonica.enabled);
+    this.dom.themeBtn.title = this.isLight ? 'Switch to Observatory Dark' : 'Switch to Archival Light';
+    this.dom.themeBtn.innerHTML = this.isLight
+      ? '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12.8 9.8A5.2 5.2 0 1 1 6.2 3.2a4.2 4.2 0 0 0 6.6 6.6z"/></svg>'
+      : '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5"><circle cx="8" cy="8" r="3.1"/><path d="M8 1.5v1.6M8 12.9v1.6M1.5 8h1.6M12.9 8h1.6M3.4 3.4l1.1 1.1M11.5 11.5l1.1 1.1M12.6 3.4l-1.1 1.1M4.5 11.5l-1.1 1.1"/></svg>';
+
+    this.dom.autoOrbitBtn.classList.toggle('active', this.autoOrbit);
+    this.dom.coRotateBtn.classList.toggle('active', this.coRotate);
+    this.dom.lagrangeBtn.classList.toggle('active', this.showLagrange);
+    this.dom.fieldBtn.classList.toggle('active', this.showField);
+
+    const drawerOpen = !document.getElementById('telemetry-drawer').classList.contains('hidden');
+    this.dom.telemetryBtn.classList.toggle('active', drawerOpen);
+
+    this.dom.launchBtns.forEach((btn) => {
+      btn.classList.toggle('accent-solid', btn.dataset.launchType === this.launchType);
+    });
+
+    this.telemetry.syncSettings({
+      integrator: this.integrator,
+      audioScale: this.audioScale,
+      timeScale: this.timeScale,
+      allowRoche: this.allowRoche,
+    });
+  }
+
+  _handleResize() {
+    const w = window.innerWidth;
+    const h = window.innerHeight;
+    const dpr = window.devicePixelRatio || 1;
+    this.spacetime.resize(w, h, dpr);
+    this.overlay.resize(w, h, dpr);
+  }
+
+  _detectPeriapsisEvents(barycenter) {
+    if (this.bodies.length < 2) return;
+    const heaviest = this.bodies.reduce((best, b) => (b.mass > best.mass ? b : best), this.bodies[0]);
+
+    for (const b of this.bodies) {
+      if (b.periapsisFlash > 0) {
+        b.periapsisFlash = Math.max(0, b.periapsisFlash - 0.032);
+      }
+
+      let refX;
+      let refY;
+      let refVx;
+      let refVy;
+      if (b.mass >= heaviest.mass * 0.82 && this.bodies.length >= 3) {
+        // Equal-mass choreography: detect closest sweep to system barycenter
+        refX = barycenter.x;
+        refY = barycenter.y;
+        refVx = barycenter.vx;
+        refVy = barycenter.vy;
+      } else if (b.id === heaviest.id) {
+        continue;
+      } else {
+        const dom = findDominantAttractor(this.bodies, b.x, b.y, b.id);
+        if (!dom) continue;
+        refX = dom.x;
+        refY = dom.y;
+        refVx = dom.vx;
+        refVy = dom.vy;
+      }
+
+      const rx = b.x - refX;
+      const ry = b.y - refY;
+      const vx = b.vx - refVx;
+      const vy = b.vy - refVy;
+      const rdotv = rx * vx + ry * vy;
+
+      const crossed =
+        this.timeDir > 0
+          ? b.lastRdotV !== null && b.lastRdotV < 0 && rdotv >= 0
+          : b.lastRdotV !== null && b.lastRdotV > 0 && rdotv <= 0;
+
+      if (crossed && Math.abs(this.simTime - b.lastPeriapsisTime) > 0.36) {
+        const dist = Math.hypot(rx, ry);
+        const speed = Math.hypot(vx, vy);
+        if (dist > 0.05 && speed > 0.15) {
+          b.lastPeriapsisTime = this.simTime;
+          b.periapsisFlash = 1.0;
+          const sp = this.overlay.worldToScreen(b.x, b.y, this.camera);
+          const pan = (sp.x / Math.max(1, this.overlay.width)) * 2 - 1;
+          this.harmonica.triggerPeriapsis(b, dist, speed, pan);
+        }
+      }
+      b.lastRdotV = rdotv;
+    }
+  }
+
+  _computeLyapunovSeparation() {
+    let alpha = null;
+    let beta = null;
+    for (const b of this.bodies) {
+      if (b.tracerTag === 'alpha') alpha = b;
+      else if (b.tracerTag === 'beta') beta = b;
+    }
+    if (!alpha || !beta) return null;
+    return Math.hypot(alpha.x - beta.x, alpha.y - beta.y);
+  }
+
+  _loop(now) {
+    const rawDt = Math.min(0.05, Math.max(0.001, (now - this._lastRaf) / 1000));
+    this._lastRaf = now;
+    this.wallTime += rawDt;
+    this._frameCounter += 1;
+
+    // 1. Substepped Symplectic Physics Integration
+    if (!this.paused && this.bodies.length > 0) {
+      let minSep = Infinity;
+      for (let i = 0; i < this.bodies.length; i++) {
+        for (let j = i + 1; j < this.bodies.length; j++) {
+          const d = Math.hypot(this.bodies[i].x - this.bodies[j].x, this.bodies[i].y - this.bodies[j].y);
+          if (d < minSep) minSep = d;
+        }
+      }
+      const subSteps = minSep < 0.14 ? 20 : minSep < 0.24 ? 14 : 8;
+      const frameSimDt = rawDt * 1.15 * this.timeScale * this.timeDir;
+      const subDt = frameSimDt / subSteps;
+
+      let latestGw = null;
+      for (let s = 0; s < subSteps; s++) {
+        const gw = this.engine.step(this.bodies, this.particles, subDt, {
+          method: this.integrator,
+          softening: this.preset.softening,
+          gwStrength: this.gwStrength,
+        });
+        if (gw) latestGw = gw;
+        this.simTime += subDt;
+
+        const events = resolveInteractions(this.bodies, this.particles, {
+          allowMergers: this.allowMergers,
+          allowRoche: this.allowRoche,
+          maxParticles: 950,
+        });
+
+        for (const ev of events) {
+          const sp = this.overlay.worldToScreen(ev.x, ev.y, this.camera);
+          const pan = (sp.x / Math.max(1, this.overlay.width)) * 2 - 1;
+          if (ev.kind === 'merger') {
+            this.ripples.push({ x: ev.x, y: ev.y, radius: 0.08, amplitude: 1.45 * ev.intensity });
+            this.eventFlashes.push({ x: ev.x, y: ev.y, radius: 0.06, alpha: 1.0, color: ev.color });
+            this.harmonica.triggerMerger(ev.intensity, pan);
+            this._rebaselineEnergy();
+            this.showToast('Gravitational Merger — Ringdown Emitted');
+          } else if (ev.kind === 'roche') {
+            this.eventFlashes.push({ x: ev.x, y: ev.y, radius: 0.05, alpha: 0.9, color: ev.color });
+            this.harmonica.triggerRoche(pan);
+            this._rebaselineEnergy();
+            this.showToast('Roche Limit Crossed — Tidal Disruption');
+          }
+        }
+      }
+
+      this.gwSource = latestGw;
+
+      // Decay transient debris particles
+      for (let i = this.particles.length - 1; i >= 0; i--) {
+        const p = this.particles[i];
+        if (p.decay > 0) {
+          p.life -= p.decay;
+          if (p.life <= 0) {
+            this.particles.splice(i, 1);
+          }
+        }
+      }
+    }
+
+    // 2. Update expanding gravitational-wave ringdown ripples & flashes
+    for (let i = this.ripples.length - 1; i >= 0; i--) {
+      const rp = this.ripples[i];
+      rp.radius += rawDt * 2.2;
+      rp.amplitude *= Math.pow(0.28, rawDt);
+      if (rp.amplitude < 0.015) this.ripples.splice(i, 1);
+    }
+    for (let i = this.eventFlashes.length - 1; i >= 0; i--) {
+      const fl = this.eventFlashes[i];
+      fl.radius += rawDt * 1.45;
+      fl.alpha -= rawDt * 1.2;
+      if (fl.alpha <= 0) this.eventFlashes.splice(i, 1);
+    }
+
+    // 3. Invariants, Lagrange equilibria, Camera tracking, & Trail Recording
+    const invariants = computeSystemInvariants(this.bodies, this.preset.softening);
+    const lagrange = computeLagrangePoints(this.bodies);
+
+    if (this.coRotate && lagrange) {
+      this.camera.rotAngle = lagrange.angle;
+      if (!this.followId) {
+        this.camera.x += (lagrange.barycenter.x - this.camera.x) * 0.12;
+        this.camera.y += (lagrange.barycenter.y - this.camera.y) * 0.12;
+      }
+    }
+
+    if (this.followId) {
+      const target = this.bodies.find((b) => b.id === this.followId);
+      if (target) {
+        this.camera.x += (target.x - this.camera.x) * 0.18;
+        this.camera.y += (target.y - this.camera.y) * 0.18;
+      } else {
+        this.followId = null;
+      }
+    }
+
+    if (!this.paused) {
+      const rot = this.coRotate && lagrange ? lagrange.angle : 0;
+      const bx = lagrange ? lagrange.barycenter.x : invariants.barycenter.x;
+      const by = lagrange ? lagrange.barycenter.y : invariants.barycenter.y;
+      for (const b of this.bodies) {
+        const last = b.trail[b.trail.length - 1];
+        if (!last || Math.hypot(b.x - last.x, b.y - last.y) > 0.008) {
+          b.trail.push({ x: b.x, y: b.y, bx, by, rotAngle: rot });
+          if (b.trail.length > b.maxTrail) {
+            b.trail.shift();
+          }
+        }
+      }
+      this._detectPeriapsisEvents(invariants.barycenter);
+    }
+
+    // 4. Render WebGL2 Spacetime Manifold + HiDPI Celestial Overlay
+    this.spacetime.render({
+      bodies: this.bodies,
+      camera: this.camera,
+      barycenter: lagrange ? lagrange.barycenter : invariants.barycenter,
+      coRotate: this.coRotate,
+      coRotOmega: this.coRotate && lagrange ? lagrange.omega : 0,
+      time: this.wallTime,
+      isLight: this.isLight,
+      showField: this.showField,
+      gwSource: this.gwSource,
+      ripples: this.ripples,
+    });
+
+    this.overlay.render({
+      bodies: this.bodies,
+      particles: this.particles,
+      camera: this.camera,
+      barycenter: invariants.barycenter,
+      lagrange,
+      showTrails: this.showTrails,
+      showLagrange: this.showLagrange,
+      selectedId: this.selectedId,
+      launchPreview: this.dragState,
+      isLight: this.isLight,
+      time: this.wallTime,
+      coRotate: this.coRotate,
+      eventsFlash: this.eventFlashes,
+    });
+
+    // 5. Update Scientific Telemetry at 15 Hz for crisp legibility
+    if (this._frameCounter % 4 === 0) {
+      const denom = Math.max(1e-6, Math.abs(this.initialEnergy));
+      const relDrift = Math.abs(invariants.E - this.initialEnergy) / denom;
+      const lyapunovDist = this._computeLyapunovSeparation();
+
+      if (!this.paused) {
+        this.telemetry.recordSample({
+          relDrift,
+          lyapunov: lyapunovDist,
+        });
+      }
+
+      this.telemetry.update({
+        invariants,
+        initialEnergy: this.initialEnergy,
+        simTime: this.simTime,
+        timeDir: this.timeDir,
+        bodies: this.bodies,
+        particleCount: this.particles.length,
+        selectedId: this.selectedId,
+        followId: this.followId,
+        isLight: this.isLight,
+        lyapunovDist,
+      });
+    }
+
+    requestAnimationFrame((t) => this._loop(t));
+  }
+}
+
+window.addEventListener('DOMContentLoaded', () => {
+  window.__aphelion = new AphelionApp();
+});
+})();
+  </script>
+</body>
+</html>

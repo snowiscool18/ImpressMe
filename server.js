@@ -18,7 +18,7 @@ const MIME = {
   '.ico': 'image/x-icon',
 };
 
-const ALLOWED_ROOTS = new Set(['index.html', 'styles', 'src', 'dist']);
+const ALLOWED_ROOTS = new Set(['index.html', 'observatory.html', 'styles', 'src', 'dist']);
 
 const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {

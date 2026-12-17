@@ -3,241 +3,195 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>APHELION — Symplectic Gravitational Observatory</title>
-  <meta name="description" content="Real-time 4th-order Yoshida symplectic N-body astrophysics studio with GPU spacetime potential contours, Roche equipotentials, gravitational lensing, and physical-modeling orbital harmonics." />
-  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E0B36B' stroke-width='1.8'%3E%3Crect width='24' height='24' rx='5' fill='%230B0C0F' stroke='none'/%3E%3Cellipse cx='12' cy='12' rx='9' ry='4.2' transform='rotate(-24 12 12)'/%3E%3Ccircle cx='12' cy='12' r='2.3' fill='%23E0B36B' stroke='none'/%3E%3Ccircle cx='19' cy='8.8' r='1.6' fill='%23EFEBE3' stroke='none'/%3E%3C/svg%3E" />
-  <link rel="stylesheet" href="./styles/aphelion.css" />
+  <title>AERO-8 — Zero-G Aerodynamic 3-Planet Flight</title>
+  <meta name="description" content="Fly a winged aircraft in zero ambient gravity through universal air and the gravitational fields of two fixed planets and a third planet orbiting in an exact Newtonian Figure-8." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23E0B36B' stroke-width='1.8'%3E%3Crect width='24' height='24' rx='5' fill='%230B0C0F' stroke='none'/%3E%3Cpath d='M12 4l6 15-6-3.2L6 19z' fill='%23EFEBE3' stroke='%23E0B36B' stroke-width='1.2'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="./styles/aero8.css" />
 </head>
 <body data-theme="dark">
-  <main class="stage" aria-label="Interactive N-Body Gravitational Observatory">
+  <main class="stage" aria-label="AERO-8 Zero-G Aerodynamic Flight Arena">
     <canvas id="spacetime-canvas" aria-hidden="true"></canvas>
-    <canvas id="overlay-canvas"></canvas>
+    <canvas id="game-canvas"></canvas>
   </main>
 
-  <!-- Top Floating Navigation & Transport Bar -->
-  <header class="top-bar">
-    <div class="brand-pill obs-surface">
-      <svg class="brand-mark" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
-        <ellipse cx="12" cy="12" rx="10" ry="4.5" transform="rotate(-24 12 12)" />
-        <circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none" />
-        <circle cx="19.8" cy="8.5" r="1.7" fill="currentColor" stroke="none" />
-      </svg>
-      <h1 class="brand-title font-serif-title">Aphelion</h1>
+  <!-- Top Flight HUD -->
+  <header class="top-hud">
+    <div class="score-cluster hud-surface" aria-label="Score and Timer">
+      <div class="stat-col">
+        <span class="stat-label">Score</span>
+        <span id="val-score" class="stat-value font-mono-num">0</span>
+      </div>
+      <div class="stat-col">
+        <span class="stat-label">Combo</span>
+        <span id="val-combo" class="stat-value font-mono-num accent">×1</span>
+      </div>
+      <div class="stat-col">
+        <span class="stat-label">Gates</span>
+        <span id="val-gates" class="stat-value font-mono-num sage">0</span>
+      </div>
+      <div id="col-timer" class="stat-col">
+        <span class="stat-label">Clock</span>
+        <span id="val-timer" class="stat-value font-mono-num">60.0s</span>
+      </div>
     </div>
 
-    <nav id="preset-strip" class="preset-strip obs-surface" aria-label="Celestial Presets"></nav>
+    <div class="center-bar hud-surface">
+      <h1 class="brand-wordmark font-serif-title">Aero-8</h1>
+      <div class="mode-pills" role="group" aria-label="Flight Mode">
+        <button id="btn-mode-arcade" class="pill-btn active" type="button">Arcade Run</button>
+        <button id="btn-mode-free" class="pill-btn" type="button">Free Flight</button>
+      </div>
+    </div>
 
-    <div class="transport-bar obs-surface" role="toolbar" aria-label="Simulation Transport">
-      <button id="btn-play" class="icon-btn" type="button" title="Pause / Resume (Space)" aria-label="Pause or Resume"></button>
-      <button id="btn-reverse" class="icon-btn" type="button" title="Reverse Time (R) — Symplectic Rewind" aria-label="Reverse Time">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M7.5 3.5L3 8l4.5 4.5M13 3.5L8.5 8 13 12.5" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
+    <div class="tools-cluster hud-surface" role="toolbar" aria-label="Flight Tools">
+      <button id="btn-vectors" class="icon-btn" type="button" title="Toggle Live Lift / Drag / Thrust / Gravity Vectors (V)">
+        <span>Vectors</span>
+      </button>
+      <button id="btn-physics" class="icon-btn" type="button" title="Atmosphere & Gravity Tuning">
+        <span>Physics</span>
       </button>
       <span class="divider-v" aria-hidden="true"></span>
-      <button id="btn-audio" class="icon-btn" type="button" title="Toggle Orbital Harmonics (M)" aria-label="Toggle Sound">
+      <button id="btn-audio" class="icon-btn" type="button" title="Toggle Engine & Wind Audio (M)" aria-label="Toggle Sound">
         <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
           <path d="M2.5 6.2h2.6L8.8 3.2v9.6L5.1 9.8H2.5z" stroke-linejoin="round" />
           <path d="M11.2 5.4a3.6 3.6 0 0 1 0 5.2M13 3.6a6 6 0 0 1 0 8.8" stroke-linecap="round" />
         </svg>
-        <span class="btn-label-desktop">Sound</span>
       </button>
       <button id="btn-theme" class="icon-btn" type="button" title="Switch Theme" aria-label="Switch Theme"></button>
-      <button id="btn-zen" class="icon-btn" type="button" title="Zen Mode (H)" aria-label="Zen Mode">
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5">
-          <path d="M2.5 5.5v-3h3M13.5 5.5v-3h-3M2.5 10.5v3h3M13.5 10.5v3h-3" stroke-linecap="round" stroke-linejoin="round" />
-        </svg>
-      </button>
+      <button id="btn-restart" class="icon-btn" type="button" title="Restart Run (R)">Reset</button>
+      <a class="icon-btn hide-mobile" href="./observatory.html" title="Open N-Body Observatory">Observatory</a>
     </div>
   </header>
 
-  <!-- Zen Restore Pill -->
-  <button id="btn-zen-restore" class="zen-restore obs-surface" type="button">Exit Zen (H)</button>
-
-  <!-- Transient Physics Event Toast -->
-  <div id="event-toast" class="event-toast obs-surface" role="status" aria-live="polite"></div>
-
-  <!-- Editorial Preset Caption -->
-  <aside id="caption-card" class="caption-card obs-surface" aria-label="Preset Notes">
-    <div class="caption-header">
-      <h2 id="caption-title" class="caption-title">Figure-8</h2>
-      <button id="caption-close" class="caption-close" type="button" aria-label="Hide notes">&times;</button>
+  <!-- Collapsible Flight Physics Tuning Drawer -->
+  <aside id="physics-drawer" class="physics-drawer hud-surface hidden" aria-label="Flight Physics Tuning">
+    <div class="drawer-head">
+      <h2>Flight Physics</h2>
+      <button id="btn-close-physics" class="close-x" type="button" aria-label="Close">&times;</button>
     </div>
-    <p id="caption-sub" class="caption-sub"></p>
-    <p id="caption-desc" class="caption-desc"></p>
-    <p class="caption-hint">Drag to slingshot · Shift+Click for circular orbit · Right-drag to pan · Scroll to zoom</p>
+    <label class="tune-row">
+      <span class="tune-row-top"><span>Universal Air Density (ρ)</span><span id="readout-air" class="font-mono-num">1.00×</span></span>
+      <input id="slider-air" type="range" min="0.15" max="2.4" step="0.05" value="1.0" />
+    </label>
+    <label class="tune-row">
+      <span class="tune-row-top"><span>3-Planet Gravity (G)</span><span id="readout-grav" class="font-mono-num">1.00×</span></span>
+      <input id="slider-grav" type="range" min="0.4" max="2.0" step="0.05" value="1.0" />
+    </label>
+    <label class="toggle-row">
+      <span>Live Force Vectors (V)</span>
+      <input id="toggle-vectors" type="checkbox" />
+    </label>
+    <label class="toggle-row">
+      <span>Flight Path Predictor</span>
+      <input id="toggle-predictor" type="checkbox" checked />
+    </label>
+    <label class="toggle-row">
+      <span>Gravity Potential Contours</span>
+      <input id="toggle-contours" type="checkbox" checked />
+    </label>
+    <div class="vector-legend">
+      <span class="legend-dot"><i style="background:#7EC4B5"></i>Lift</span>
+      <span class="legend-dot"><i style="background:#E26D60"></i>Drag</span>
+      <span class="legend-dot"><i style="background:#F4C97E"></i>Thrust</span>
+      <span class="legend-dot"><i style="background:#D9D2C5"></i>3-Planet Gravity</span>
+    </div>
   </aside>
 
-  <!-- Bottom Compact Action Dock -->
-  <footer class="bottom-dock obs-surface" role="toolbar" aria-label="Launch and Visualization Tools">
-    <div class="dock-group" role="group" aria-label="Body Archetype">
-      <button class="icon-btn" type="button" data-launch-type="planet" title="Launch Planet">
-        <span class="swatch-dot" style="background:#7FB8C9"></span>
-        <span>Planet</span>
-      </button>
-      <button class="icon-btn" type="button" data-launch-type="giant" title="Launch Gas Giant">
-        <span class="swatch-dot" style="background:#DEAC72"></span>
-        <span>Giant</span>
-      </button>
-      <button class="icon-btn" type="button" data-launch-type="star" title="Launch Star">
-        <span class="swatch-dot" style="background:#F5CB81"></span>
-        <span>Star</span>
-      </button>
-      <button class="icon-btn" type="button" data-launch-type="singularity" title="Launch Black Hole Singularity">
-        <span class="swatch-dot" style="background:#0B0C0F; border:1.5px solid #FCE7BF"></span>
-        <span>Singularity</span>
-      </button>
-      <button id="btn-add-ring" class="icon-btn" type="button" title="Spawn 110-particle Keplerian ring around selected or dominant body">
-        <span>+ Ring</span>
-      </button>
+  <!-- Title / Launch Overlay -->
+  <section id="overlay-title" class="overlay-backdrop" aria-label="Launch Screen">
+    <div class="hero-card hud-surface">
+      <span class="hero-eyebrow">Zero-G Aerodynamic Flight</span>
+      <h2 class="hero-title font-serif-title">Aero-8</h2>
+      <p class="hero-copy">
+        Fly an acrobatic wing through zero ambient gravity filled with universal air. Two planets are anchored in place while a third weaves an exact Newtonian Figure-8 around them — all three pull your craft, and real lift, induced drag, weathercock stability, stall separation, and slipstream wakes govern every turn.
+      </p>
+      <div class="key-grid">
+        <div class="key-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span>Pitch Wing</span></div>
+        <div class="key-item"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> <span>Thrust / Brake</span></div>
+        <div class="key-item"><kbd>Shift</kbd> / <kbd>Space</kbd> <span>Afterburner</span></div>
+        <div class="key-item"><kbd>V</kbd> <span>Force Vectors</span></div>
+      </div>
+      <div class="hero-actions">
+        <button id="btn-start-arcade" class="cta-primary" type="button">Launch Arcade Run</button>
+        <button id="btn-start-free" class="cta-secondary" type="button">Free Flight</button>
+      </div>
     </div>
+  </section>
 
-    <span class="divider-v" aria-hidden="true"></span>
-
-    <div class="dock-group" role="group" aria-label="Reference Frame and Layers">
-      <button id="btn-auto-orbit" class="icon-btn" type="button" title="Auto-Circular Orbit Assist (or hold Shift)">
-        <span>Auto-Orbit</span>
-      </button>
-      <button id="btn-corotate" class="icon-btn" type="button" title="Co-Rotating Frame & Roche Equipotentials (C)">
-        <span>Co-Rotate</span>
-      </button>
-      <button id="btn-lagrange" class="icon-btn" type="button" title="Exact Newton-Raphson L1–L5 Points (L)">
-        <span>L1–L5</span>
-      </button>
-      <button id="btn-field" class="icon-btn" type="button" title="Spacetime Potential Contours (F)">
-        <span>Contours</span>
-      </button>
+  <!-- Game Over Summary Overlay -->
+  <section id="overlay-gameover" class="overlay-backdrop hidden" aria-label="Flight Summary">
+    <div class="hero-card hud-surface">
+      <span id="go-reason" class="hero-eyebrow">Flight Complete</span>
+      <h2 class="hero-title font-serif-title">Run Debrief</h2>
+      <div class="summary-stats">
+        <div class="stat-col">
+          <span class="stat-label">Score</span>
+          <span id="go-score" class="stat-value font-mono-num accent">0</span>
+        </div>
+        <div class="stat-col">
+          <span class="stat-label">Gates</span>
+          <span id="go-gates" class="stat-value font-mono-num sage">0</span>
+        </div>
+        <div class="stat-col">
+          <span class="stat-label">Best</span>
+          <span id="go-best" class="stat-value font-mono-num">0</span>
+        </div>
+      </div>
+      <div class="hero-actions">
+        <button id="btn-fly-again" class="cta-primary" type="button">Fly Again (R)</button>
+      </div>
     </div>
+  </section>
 
-    <span class="divider-v" aria-hidden="true"></span>
-
-    <div class="dock-group">
-      <button id="btn-telemetry" class="icon-btn" type="button" title="Scientific Telemetry & Integrator Inspector (T)">
-        <span>Telemetry</span>
-        <span id="dock-drift-badge" class="drift-badge font-mono-num">ΔE 0.0e+0</span>
-      </button>
-      <button id="btn-reset" class="icon-btn" type="button" title="Reset Preset (0)">Reset</button>
-      <button id="btn-clear" class="icon-btn" type="button" title="Clear All Bodies">Clear</button>
+  <!-- Touch Flight Controls (Mobile / Tablet) -->
+  <div id="touch-controls" class="touch-controls" aria-label="Touch Flight Controls">
+    <div class="touch-group">
+      <button id="touch-left" class="touch-btn hud-surface" type="button">PITCH ↺</button>
+      <button id="touch-right" class="touch-btn hud-surface" type="button">PITCH ↻</button>
     </div>
+    <div class="touch-group">
+      <button id="touch-brake" class="touch-btn hud-surface" type="button">BRAKE</button>
+      <button id="touch-boost" class="touch-btn hud-surface" type="button">BOOST</button>
+    </div>
+  </div>
+
+  <!-- Bottom Avionics Instrument Bar -->
+  <footer class="avionics-dock hud-surface" aria-label="Flight Avionics">
+    <div class="gauge-cell">
+      <span class="stat-label">Airspeed</span>
+      <span id="val-airspeed" class="gauge-val font-mono-num">120 kt</span>
+    </div>
+    <div class="gauge-cell">
+      <span class="stat-label">AoA <span style="text-transform:none">α</span></span>
+      <span class="gauge-val font-mono-num">
+        <span id="val-aoa">+0°</span>
+      </span>
+    </div>
+    <div class="gauge-cell">
+      <span class="stat-label">3-Body g</span>
+      <span id="val-grav" class="gauge-val font-mono-num">0.42 g</span>
+    </div>
+    <div class="gauge-cell hide-mobile">
+      <span class="stat-label">Air Density</span>
+      <span id="val-rho" class="gauge-val font-mono-num">1.00 ρ</span>
+    </div>
+    <div class="gauge-cell">
+      <span class="stat-label">Afterburner</span>
+      <div class="bar-track"><div id="bar-boost" class="bar-fill"></div></div>
+    </div>
+    <div class="gauge-cell">
+      <span class="stat-label">Hull</span>
+      <div class="hull-pips">
+        <span id="hull-1" class="hull-pip"></span>
+        <span id="hull-2" class="hull-pip"></span>
+        <span id="hull-3" class="hull-pip"></span>
+      </div>
+    </div>
+    <span id="flag-stall" class="status-flag stall font-mono-num">STALL</span>
+    <span id="flag-graze" class="status-flag graze font-mono-num">GRAZE</span>
+    <span id="flag-wake" class="status-flag wake font-mono-num">WAKE</span>
   </footer>
 
-  <!-- Collapsible Scientific Telemetry & Body Inspector Drawer -->
-  <aside id="telemetry-drawer" class="telemetry-drawer obs-surface hidden" aria-label="Scientific Telemetry">
-    <div class="drawer-header">
-      <h2 class="drawer-title">Astrodynamics Telemetry</h2>
-      <button id="btn-close-telemetry" class="caption-close" type="button" aria-label="Close Telemetry">&times;</button>
-    </div>
-
-    <div class="drawer-body">
-      <!-- Live Integrator Comparison -->
-      <section class="drawer-section">
-        <div class="section-label">
-          <span>Numerical Integrator</span>
-          <span class="font-mono-num">G = 1</span>
-        </div>
-        <div class="segmented" role="radiogroup" aria-label="Numerical Integrator">
-          <button class="seg-btn active" type="button" data-integrator="yoshida4">Yoshida 4th</button>
-          <button class="seg-btn" type="button" data-integrator="verlet">Verlet 2nd</button>
-          <button class="seg-btn" type="button" data-integrator="euler">Euler 1st</button>
-        </div>
-      </section>
-
-      <!-- Conservation Invariants -->
-      <section class="drawer-section">
-        <div class="section-label">
-          <span>Hamiltonian Invariants</span>
-          <span id="val-time" class="font-mono-num">0.00 (FWD)</span>
-        </div>
-        <div class="metrics-grid">
-          <div class="metric-item">
-            <span class="metric-key">Total Energy E</span>
-            <span id="val-energy" class="metric-val font-mono-num">—</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-key">Rel. Drift ΔE/|E₀|</span>
-            <span id="val-drift" class="metric-val font-mono-num good">—</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-key">Angular Mom. L</span>
-            <span id="val-angmom" class="metric-val font-mono-num">—</span>
-          </div>
-          <div class="metric-item">
-            <span class="metric-key">Virial 2K/|U|</span>
-            <span id="val-virial" class="metric-val font-mono-num">—</span>
-          </div>
-        </div>
-        <div class="section-label" style="margin-top: 2px;">
-          <span id="spark-title">Energy Drift log₁₀|ΔE/E₀|</span>
-          <span id="spark-readout" class="font-mono-num">—</span>
-        </div>
-        <div class="sparkline-wrap">
-          <canvas id="spark-canvas"></canvas>
-        </div>
-        <div class="metric-key font-mono-num" id="val-counts">0 bodies · 0 dust</div>
-      </section>
-
-      <!-- Simulation & Audio Tuning -->
-      <section class="drawer-section">
-        <div class="section-label"><span>Time &amp; Acoustics</span></div>
-        <label class="control-row">
-          <span>Time Rate</span>
-          <input id="slider-speed" type="range" min="0.1" max="3.5" step="0.05" value="1.0" />
-          <span id="readout-speed" class="font-mono-num" style="min-width:40px; text-align:right;">1.00×</span>
-        </label>
-        <label class="control-row" style="cursor:pointer;">
-          <span>Roche Tidal Disruption</span>
-          <input id="toggle-roche" type="checkbox" checked />
-        </label>
-        <div class="segmented" role="radiogroup" aria-label="Harmonic Scale">
-          <button class="seg-btn active" type="button" data-scale="lydian">Lydian</button>
-          <button class="seg-btn" type="button" data-scale="pentatonic">Pentatonic</button>
-          <button class="seg-btn" type="button" data-scale="dorian">Dorian</button>
-        </div>
-      </section>
-
-      <!-- Selected Body Osculating Keplerian Inspector -->
-      <section class="drawer-section">
-        <div class="section-label"><span>Body Inspector</span></div>
-        <p id="inspector-empty" class="metric-key" style="margin:0;">Click any body on canvas to inspect osculating Keplerian elements. Double-click to lock camera.</p>
-        <div id="inspector-body" style="display:none; flex-direction:column; gap:8px;">
-          <div class="metric-val" id="sel-name">—</div>
-          <div class="metrics-grid">
-            <div class="metric-item">
-              <span class="metric-key">Mass M</span>
-              <span id="sel-mass" class="metric-val font-mono-num">—</span>
-            </div>
-            <div class="metric-item">
-              <span class="metric-key">Speed |v|</span>
-              <span id="sel-speed" class="metric-val font-mono-num">—</span>
-            </div>
-            <div class="metric-item">
-              <span class="metric-key">Eccentricity e</span>
-              <span id="sel-ecc" class="metric-val font-mono-num">—</span>
-            </div>
-            <div class="metric-item">
-              <span class="metric-key">Semi-Major a</span>
-              <span id="sel-axis" class="metric-val font-mono-num">—</span>
-            </div>
-            <div class="metric-item">
-              <span class="metric-key">Period T</span>
-              <span id="sel-period" class="metric-val font-mono-num">—</span>
-            </div>
-            <div class="metric-item">
-              <span class="metric-key">Primary</span>
-              <span id="sel-primary" class="metric-val">—</span>
-            </div>
-          </div>
-          <div class="action-row">
-            <button id="btn-sel-follow" class="mini-btn" type="button">Follow</button>
-            <button id="btn-sel-kick" class="mini-btn" type="button">Burn +10%</button>
-            <button id="btn-sel-ring" class="mini-btn" type="button">+ Ring</button>
-            <button id="btn-sel-delete" class="mini-btn danger" type="button">Remove</button>
-          </div>
-        </div>
-      </section>
-    </div>
-  </aside>
-
-  <script type="module" src="./src/main.js"></script>
+  <script type="module" src="./src/game/game-main.js"></script>
 </body>
 </html>
