@@ -4,6 +4,14 @@ All notable changes to **ImpressMe / APHELION / AERO-8** are documented in this 
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [2.2.0] - 2026-12-17
+
+### Changed
+- **Default Gravity Set to `1.5×`**: `AeroGameEngine` now launches at `1.50×` five-planet gravity (`slider-grav` range expanded to `0.40×–3.00×`) for stronger gravitational slingshots right from takeoff.
+- **Persistent `0`–`100` Incremental Thrust Lever**: Replaced auto-returning throttle with a cockpit-style `0`–`100` thrust control (`↑`/`W` to increase, `↓`/`S` to decrease):
+  - Tapping `↑`/`W` or `↓`/`S` immediately steps thrust in increments of `5`, holding smoothly ramps through every integer `0`–`100`, and releasing locks thrust right where you left it (`0` = zero-thrust glide; holding `↓`/`S` at `0` or pressing `C`/`B` deploys airbrakes).
+  - Added a live **`Thrust 0–100`** numeric readout and gauge bar to the bottom avionics HUD, and scaled engine audio cleanly to silent gliding at `0` thrust.
+
 ## [2.1.2] - 2026-12-17
 
 ### Improved

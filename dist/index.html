@@ -772,7 +772,7 @@ kbd {
 
     <div class="center-bar hud-surface">
       <h1 class="brand-wordmark font-serif-title">Aero-8</h1>
-      <span id="app-version-tag" class="version-tag" title="Version 2.1.2">v2.1.2</span>
+      <span id="app-version-tag" class="version-tag" title="Version 2.2.0">v2.2.0</span>
       <div class="mode-pills" role="group" aria-label="Flight Mode">
         <button id="btn-mode-arcade" class="pill-btn active" type="button">Arcade Run</button>
         <button id="btn-mode-free" class="pill-btn" type="button">Free Flight</button>
@@ -811,8 +811,8 @@ kbd {
       <input id="slider-air" type="range" min="0.15" max="2.4" step="0.05" value="1.0" />
     </label>
     <label class="tune-row">
-      <span class="tune-row-top"><span>5-Planet Gravity (G)</span><span id="readout-grav" class="font-mono-num">1.00×</span></span>
-      <input id="slider-grav" type="range" min="0.4" max="2.0" step="0.05" value="1.0" />
+      <span class="tune-row-top"><span>5-Planet Gravity (G)</span><span id="readout-grav" class="font-mono-num">1.50×</span></span>
+      <input id="slider-grav" type="range" min="0.4" max="3.0" step="0.05" value="1.5" />
     </label>
     <label class="toggle-row">
       <span>Live Force Vectors (V)</span>
@@ -844,7 +844,7 @@ kbd {
       </p>
       <div class="key-grid">
         <div class="key-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span>Pitch Wing</span></div>
-        <div class="key-item"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> <span>Thrust / Brake</span></div>
+        <div class="key-item"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> <span>Thrust (0–100)</span></div>
         <div class="key-item"><kbd>Shift</kbd> / <kbd>Space</kbd> <span>Afterburner</span></div>
         <div class="key-item"><kbd>V</kbd> <span>Force Vectors</span></div>
       </div>
@@ -887,7 +887,7 @@ kbd {
       <button id="touch-right" class="touch-btn hud-surface" type="button">PITCH ↻</button>
     </div>
     <div class="touch-group">
-      <button id="touch-brake" class="touch-btn hud-surface" type="button">BRAKE</button>
+      <button id="touch-brake" class="touch-btn hud-surface" type="button">THRUST −</button>
       <button id="touch-boost" class="touch-btn hud-surface" type="button">BOOST</button>
     </div>
   </div>
@@ -906,11 +906,15 @@ kbd {
     </div>
     <div class="gauge-cell">
       <span class="stat-label">5-Body g</span>
-      <span id="val-grav" class="gauge-val font-mono-num">0.42 g</span>
+      <span id="val-grav" class="gauge-val font-mono-num">0.63 g</span>
     </div>
     <div class="gauge-cell hide-mobile">
       <span class="stat-label">Air Density</span>
       <span id="val-rho" class="gauge-val font-mono-num">1.00 ρ</span>
+    </div>
+    <div class="gauge-cell">
+      <span class="stat-label">Thrust <span id="val-thrust" class="font-mono-num" style="color:var(--a8-ink);margin-left:3px">75</span></span>
+      <div class="bar-track"><div id="bar-thrust" class="bar-fill sage" style="width:75%"></div></div>
     </div>
     <div class="gauge-cell">
       <span class="stat-label">Afterburner</span>
@@ -1063,7 +1067,7 @@ const AERO_CONFIG = Object.freeze({
   liftSlope: 6.2,
   postStallLift: 2.05,
   stallAngleRad: (26 * Math.PI) / 180,
-  cruiseThrust: 1.48,
+  cruiseThrust: 1.75,
   boostThrust: 1.85,
   inertia: 0.11,
   weathercockK: 4.6,
@@ -1316,7 +1320,8 @@ function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
   const lx = -uy;
   const ly = ux;
 
-  const aero = computeAeroCoefficients(alpha, controls.airbrake ? 1 : 0);
+  const airbrakeActive = Boolean(controls.airbrake || (controls.throttleDown && plane.throttle <= 0.001));
+  const aero = computeAeroCoefficients(alpha, airbrakeActive ? 1 : 0);
   const q = 0.5 * air.rho * airspeed * airspeed; // Dynamic pressure
 
   const liftMag = q * AERO_CONFIG.wingArea * aero.cl;
@@ -1389,15 +1394,22 @@ function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
  * Advance the plane by `dt` using RK2 midpoint integration for crisp aero stability.
  */
 function stepPlane(plane, planets, controls, dt, tuning = {}) {
-  // Smooth throttle & boost resource update
-  if (controls.throttleUp) {
-    plane.throttle = Math.min(1, plane.throttle + dt * 1.4);
-  } else if (controls.airbrake) {
-    plane.throttle = Math.max(0.08, plane.throttle - dt * 1.8);
-  } else {
-    // Gentle hold at cruise throttle (~0.78) unless user adjusts
-    plane.throttle += (0.78 - plane.throttle) * Math.min(1, dt * 0.35);
+  // Persistent 0..100 throttle lever:
+  //  - Discrete taps (`throttleDelta`) step immediately
+  //  - Holding Up/Down ramps smoothly at 45/sec across 0..100
+  //  - Releasing holds the exact thrust setting indefinitely (no auto-return)
+  let pct = typeof plane.throttlePct === 'number' ? plane.throttlePct : (plane.throttle ?? 0.75) * 100;
+  if (controls.throttleDelta) {
+    pct += controls.throttleDelta;
   }
+  if (controls.throttleUp) {
+    pct += dt * 45;
+  } else if (controls.throttleDown) {
+    pct -= dt * 45;
+  }
+  pct = Math.max(0, Math.min(100, pct));
+  plane.throttlePct = pct;
+  plane.throttle = Math.round(pct) / 100;
 
   const boosting = controls.boost && plane.boost > 0.02;
   if (boosting) {
@@ -1406,8 +1418,9 @@ function stepPlane(plane, planets, controls, dt, tuning = {}) {
     plane.boost = Math.min(1, plane.boost + dt * 0.14);
   }
 
+  const airbrakeActive = Boolean(controls.airbrake || (controls.throttleDown && plane.throttle <= 0.001));
   plane.elevatorDeflect += (controls.steer - plane.elevatorDeflect) * Math.min(1, dt * 16);
-  plane.airbrakeDeploy += ((controls.airbrake ? 1 : 0) - plane.airbrakeDeploy) * Math.min(1, dt * 14);
+  plane.airbrakeDeploy += ((airbrakeActive ? 1 : 0) - plane.airbrakeDeploy) * Math.min(1, dt * 14);
   plane.flightTime += dt;
 
   // Midpoint RK2 step
@@ -1465,10 +1478,17 @@ function predictFlightPath(plane, planets, controls, tuning = {}, steps = 36, dt
     angle: plane.angle,
     omega: plane.omega,
     throttle: plane.throttle,
+    throttlePct: typeof plane.throttlePct === 'number' ? plane.throttlePct : plane.throttle * 100,
     boost: plane.boost,
     elevatorDeflect: plane.elevatorDeflect,
     airbrakeDeploy: plane.airbrakeDeploy,
     flightTime: plane.flightTime,
+  };
+  const previewControls = {
+    ...controls,
+    throttleDelta: 0,
+    throttleUp: false,
+    throttleDown: false,
   };
 
   const pts = [{ x: simPlane.x, y: simPlane.y }];
@@ -1476,7 +1496,7 @@ function predictFlightPath(plane, planets, controls, tuning = {}, steps = 36, dt
 
   for (let i = 0; i < steps; i++) {
     stepOrbitingPlanet(simPlanets, dt);
-    stepPlane(simPlane, simPlanets, controls, dt, tuning);
+    stepPlane(simPlane, simPlanets, previewControls, dt, tuning);
     pts.push({ x: simPlane.x, y: simPlane.y });
 
     for (let p = 0; p < simPlanets.length; p++) {
@@ -1500,7 +1520,8 @@ function createInitialPlane() {
     vy: 0.42,
     angle: Math.atan2(0.42, 1.18),
     omega: 0,
-    throttle: 0.82,
+    throttlePct: 75,
+    throttle: 0.75,
     boost: 1.0,
     elevatorDeflect: 0,
     airbrakeDeploy: 0,
@@ -1546,7 +1567,7 @@ class AeroGameEngine {
     this.phase = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
     this.tuning = {
       airDensity: 1.0,
-      gravityScale: 1.0,
+      gravityScale: 1.5,
       showVectors: false,
       showPredictor: true,
       showContours: true,
@@ -1726,7 +1747,11 @@ class AeroGameEngine {
         stepOrbitingPlanet(this.planets, subDt);
 
         if (this.phase === 'playing' || this.phase === 'title') {
-          latestTel = stepPlane(this.plane, this.planets, effectiveControls, subDt, this.tuning);
+          const stepCtrl =
+            s === 0 || !effectiveControls.throttleDelta
+              ? effectiveControls
+              : { ...effectiveControls, throttleDelta: 0 };
+          latestTel = stepPlane(this.plane, this.planets, stepCtrl, subDt, this.tuning);
         }
       }
 
@@ -3307,8 +3332,8 @@ class AeroAudioEngine {
     const baseHz = 62 + plane.throttle * 52 + boost * 42 + tel.airspeed * 14;
     this.engineOsc1.frequency.setTargetAtTime(baseHz, now, 0.05);
     this.engineOsc2.frequency.setTargetAtTime(baseHz * 2.01, now, 0.05);
-    this.engineFilter.frequency.setTargetAtTime(190 + plane.throttle * 260 + boost * 620, now, 0.05);
-    this.engineGain.gain.setTargetAtTime(0.055 + plane.throttle * 0.055 + boost * 0.06, now, 0.06);
+    this.engineFilter.frequency.setTargetAtTime(170 + plane.throttle * 280 + boost * 620, now, 0.05);
+    this.engineGain.gain.setTargetAtTime(plane.throttle * 0.11 + boost * 0.06, now, 0.06);
 
     // Airflow rushing scales organically with real dynamic pressure q = 0.5 * rho * V^2
     const qNorm = Math.min(1.6, tel.q * 0.45);
@@ -3395,6 +3420,8 @@ class Aero8App {
 
     this.keys = new Set();
     this.touchInput = { left: false, right: false, boost: false, brake: false };
+    this.pendingThrottleDelta = 0;
+    this.throttleHold = { up: 0, down: 0 };
 
     this.camera = {
       x: 0,
@@ -3440,6 +3467,8 @@ class Aero8App {
       valAoA: $('val-aoa'),
       valGrav: $('val-grav'),
       valRho: $('val-rho'),
+      valThrust: $('val-thrust'),
+      barThrust: $('bar-thrust'),
       barBoost: $('bar-boost'),
       hullPips: [$('hull-1'), $('hull-2'), $('hull-3')],
       flagStall: $('flag-stall'),
@@ -3554,12 +3583,14 @@ class Aero8App {
       }
 
       // Quick-launch from title screen on flight keys
+      let justLaunched = false;
       if (
         this.game.phase === 'title' &&
         ['Space', 'Enter', 'KeyW', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(code)
       ) {
         this.game.reset('playing');
         this._syncUI();
+        justLaunched = true;
       }
 
       if (this.game.phase === 'gameover' && (code === 'KeyR' || code === 'Space' || code === 'Enter')) {
@@ -3597,16 +3628,31 @@ class Aero8App {
         return;
       }
 
+      // Discrete thrust tap (+5 / -5 on initial key press) while playing
+      if (!e.repeat && !this.keys.has(code) && this.game.phase === 'playing' && !justLaunched) {
+        if (code === 'ArrowUp' || code === 'KeyW') {
+          this.pendingThrottleDelta += 5;
+          this.throttleHold.up = 0;
+        } else if (code === 'ArrowDown' || code === 'KeyS') {
+          this.pendingThrottleDelta -= 5;
+          this.throttleHold.down = 0;
+        }
+      }
+
       this.keys.add(code);
     });
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') this.throttleHold.up = 0;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') this.throttleHold.down = 0;
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.touchInput = { left: false, right: false, boost: false, brake: false };
+      this.pendingThrottleDelta = 0;
+      this.throttleHold = { up: 0, down: 0 };
     });
 
     // Touch button hold bindings
@@ -3614,11 +3660,16 @@ class Aero8App {
       const on = (e) => {
         e.preventDefault();
         this.touchInput[key] = true;
+        if (key === 'brake' && this.game.phase === 'playing') {
+          this.pendingThrottleDelta -= 5;
+          this.throttleHold.down = 0;
+        }
         el.classList.add('pressed');
       };
       const off = (e) => {
         e.preventDefault();
         this.touchInput[key] = false;
+        if (key === 'brake') this.throttleHold.down = 0;
         el.classList.remove('pressed');
       };
       el.addEventListener('pointerdown', on);
@@ -3633,16 +3684,36 @@ class Aero8App {
     bindHold(this.dom.touchBoost, 'boost');
   }
 
-  _readControls() {
+  _readControls(dt) {
     const left = this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.touchInput.left;
     const right = this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.touchInput.right;
     // Left pitch = CCW (+1), Right pitch = CW (-1)
     const steer = (left ? 1 : 0) - (right ? 1 : 0);
 
+    const holdingUp = this.keys.has('KeyW') || this.keys.has('ArrowUp');
+    const holdingDown = this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touchInput.brake;
+
+    if (holdingUp) {
+      this.throttleHold.up += dt;
+    } else {
+      this.throttleHold.up = 0;
+    }
+
+    if (holdingDown) {
+      this.throttleHold.down += dt;
+    } else {
+      this.throttleHold.down = 0;
+    }
+
+    const throttleDelta = this.pendingThrottleDelta;
+    this.pendingThrottleDelta = 0;
+
     return {
       steer,
-      throttleUp: this.keys.has('KeyW') || this.keys.has('ArrowUp'),
-      airbrake: this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touchInput.brake,
+      throttleDelta,
+      throttleUp: holdingUp && this.throttleHold.up >= 0.18,
+      throttleDown: holdingDown && this.throttleHold.down >= 0.18,
+      airbrake: this.keys.has('KeyC') || this.keys.has('KeyB'),
       boost: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('Space') || this.touchInput.boost,
     };
   }
@@ -3712,6 +3783,10 @@ class Aero8App {
       d.flagGraze.classList.toggle('visible', pl.grazeIntensity > 0.12 && !tel.stalled);
     }
 
+    const thrustPct = Math.round(pl.throttle * 100);
+    if (d.valThrust) d.valThrust.textContent = `${thrustPct}`;
+    if (d.barThrust) d.barThrust.style.width = `${thrustPct}%`;
+
     d.barBoost.style.width = `${Math.round(pl.boost * 100)}%`;
 
     for (let i = 0; i < 3; i++) {
@@ -3737,7 +3812,7 @@ class Aero8App {
     const rawDt = Math.min(0.05, Math.max(0.001, (now - this._lastRaf) / 1000));
     this._lastRaf = now;
 
-    const controls = this._readControls();
+    const controls = this._readControls(rawDt);
     const events = this.game.update(rawDt, controls);
 
     for (const ev of events) {

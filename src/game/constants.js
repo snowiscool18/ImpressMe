@@ -131,7 +131,7 @@ export const AERO_CONFIG = Object.freeze({
   liftSlope: 6.2,
   postStallLift: 2.05,
   stallAngleRad: (26 * Math.PI) / 180,
-  cruiseThrust: 1.48,
+  cruiseThrust: 1.75,
   boostThrust: 1.85,
   inertia: 0.11,
   weathercockK: 4.6,

@@ -240,3 +240,41 @@ test('Aircraft executes crisp high-G turns without choking turn rate or stalling
   assert.ok(turnRadius < 0.55, `Expected tight aerobatic turn radius < 0.55, got ${turnRadius}`);
   assert.equal(lastTel.stalled, false, 'Normal cruise turn should stay attached below stall angle');
 });
+
+test('Gravity defaults to 1.5x and 0-100 thrust increments on tap/hold and stays locked on release', () => {
+  const game = new AeroGameEngine();
+  assert.equal(game.tuning.gravityScale, 1.5, 'Expected default gravityScale to start at 1.5x');
+
+  game.reset('playing');
+  const startPct = Math.round(game.plane.throttle * 100);
+  assert.equal(startPct, 75);
+
+  // Single Up tap increases thrust by +5 (applied once across substeps)
+  game.update(0.016, { steer: 0, throttleDelta: 5, throttleUp: false, throttleDown: false, airbrake: false, boost: false });
+  assert.equal(Math.round(game.plane.throttle * 100), 80);
+
+  // Releasing key holds exact thrust indefinitely (no auto-return)
+  for (let i = 0; i < 60; i++) {
+    game.update(0.016, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false });
+  }
+  assert.equal(Math.round(game.plane.throttle * 100), 80, 'Thrust must remain locked at 80 after releasing Up');
+
+  // Holding Up smoothly ramps to 100 and clamps
+  for (let i = 0; i < 40; i++) {
+    game.update(0.02, { steer: 0, throttleDelta: 0, throttleUp: true, throttleDown: false, airbrake: false, boost: false });
+  }
+  assert.equal(Math.round(game.plane.throttle * 100), 100);
+
+  // Holding Down smoothly reduces all the way to 0 (zero thrust magnitude when not boosting)
+  for (let i = 0; i < 150; i++) {
+    game.update(0.02, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: true, airbrake: false, boost: false });
+  }
+  assert.equal(Math.round(game.plane.throttle * 100), 0);
+  assert.equal(game.telemetry.thrust.mag, 0, 'At 0 thrust without boost, engine thrust must be strictly 0');
+
+  // Releasing at 0 stays at 0
+  for (let i = 0; i < 30; i++) {
+    game.update(0.016, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false });
+  }
+  assert.equal(Math.round(game.plane.throttle * 100), 0);
+});

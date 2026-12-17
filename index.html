@@ -37,7 +37,7 @@
 
     <div class="center-bar hud-surface">
       <h1 class="brand-wordmark font-serif-title">Aero-8</h1>
-      <span id="app-version-tag" class="version-tag" title="Version 2.1.2">v2.1.2</span>
+      <span id="app-version-tag" class="version-tag" title="Version 2.2.0">v2.2.0</span>
       <div class="mode-pills" role="group" aria-label="Flight Mode">
         <button id="btn-mode-arcade" class="pill-btn active" type="button">Arcade Run</button>
         <button id="btn-mode-free" class="pill-btn" type="button">Free Flight</button>
@@ -76,8 +76,8 @@
       <input id="slider-air" type="range" min="0.15" max="2.4" step="0.05" value="1.0" />
     </label>
     <label class="tune-row">
-      <span class="tune-row-top"><span>5-Planet Gravity (G)</span><span id="readout-grav" class="font-mono-num">1.00×</span></span>
-      <input id="slider-grav" type="range" min="0.4" max="2.0" step="0.05" value="1.0" />
+      <span class="tune-row-top"><span>5-Planet Gravity (G)</span><span id="readout-grav" class="font-mono-num">1.50×</span></span>
+      <input id="slider-grav" type="range" min="0.4" max="3.0" step="0.05" value="1.5" />
     </label>
     <label class="toggle-row">
       <span>Live Force Vectors (V)</span>
@@ -109,7 +109,7 @@
       </p>
       <div class="key-grid">
         <div class="key-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span>Pitch Wing</span></div>
-        <div class="key-item"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> <span>Thrust / Brake</span></div>
+        <div class="key-item"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> <span>Thrust (0–100)</span></div>
         <div class="key-item"><kbd>Shift</kbd> / <kbd>Space</kbd> <span>Afterburner</span></div>
         <div class="key-item"><kbd>V</kbd> <span>Force Vectors</span></div>
       </div>
@@ -152,7 +152,7 @@
       <button id="touch-right" class="touch-btn hud-surface" type="button">PITCH ↻</button>
     </div>
     <div class="touch-group">
-      <button id="touch-brake" class="touch-btn hud-surface" type="button">BRAKE</button>
+      <button id="touch-brake" class="touch-btn hud-surface" type="button">THRUST −</button>
       <button id="touch-boost" class="touch-btn hud-surface" type="button">BOOST</button>
     </div>
   </div>
@@ -171,11 +171,15 @@
     </div>
     <div class="gauge-cell">
       <span class="stat-label">5-Body g</span>
-      <span id="val-grav" class="gauge-val font-mono-num">0.42 g</span>
+      <span id="val-grav" class="gauge-val font-mono-num">0.63 g</span>
     </div>
     <div class="gauge-cell hide-mobile">
       <span class="stat-label">Air Density</span>
       <span id="val-rho" class="gauge-val font-mono-num">1.00 ρ</span>
+    </div>
+    <div class="gauge-cell">
+      <span class="stat-label">Thrust <span id="val-thrust" class="font-mono-num" style="color:var(--a8-ink);margin-left:3px">75</span></span>
+      <div class="bar-track"><div id="bar-thrust" class="bar-fill sage" style="width:75%"></div></div>
     </div>
     <div class="gauge-cell">
       <span class="stat-label">Afterburner</span>

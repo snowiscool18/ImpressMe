@@ -15,7 +15,8 @@ function createInitialPlane() {
     vy: 0.42,
     angle: Math.atan2(0.42, 1.18),
     omega: 0,
-    throttle: 0.82,
+    throttlePct: 75,
+    throttle: 0.75,
     boost: 1.0,
     elevatorDeflect: 0,
     airbrakeDeploy: 0,
@@ -61,7 +62,7 @@ export class AeroGameEngine {
     this.phase = 'title'; // 'title' | 'playing' | 'paused' | 'gameover'
     this.tuning = {
       airDensity: 1.0,
-      gravityScale: 1.0,
+      gravityScale: 1.5,
       showVectors: false,
       showPredictor: true,
       showContours: true,
@@ -241,7 +242,11 @@ export class AeroGameEngine {
         stepOrbitingPlanet(this.planets, subDt);
 
         if (this.phase === 'playing' || this.phase === 'title') {
-          latestTel = stepPlane(this.plane, this.planets, effectiveControls, subDt, this.tuning);
+          const stepCtrl =
+            s === 0 || !effectiveControls.throttleDelta
+              ? effectiveControls
+              : { ...effectiveControls, throttleDelta: 0 };
+          latestTel = stepPlane(this.plane, this.planets, stepCtrl, subDt, this.tuning);
         }
       }
 

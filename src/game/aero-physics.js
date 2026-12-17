@@ -243,7 +243,8 @@ export function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
   const lx = -uy;
   const ly = ux;
 
-  const aero = computeAeroCoefficients(alpha, controls.airbrake ? 1 : 0);
+  const airbrakeActive = Boolean(controls.airbrake || (controls.throttleDown && plane.throttle <= 0.001));
+  const aero = computeAeroCoefficients(alpha, airbrakeActive ? 1 : 0);
   const q = 0.5 * air.rho * airspeed * airspeed; // Dynamic pressure
 
   const liftMag = q * AERO_CONFIG.wingArea * aero.cl;
@@ -316,15 +317,22 @@ export function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
  * Advance the plane by `dt` using RK2 midpoint integration for crisp aero stability.
  */
 export function stepPlane(plane, planets, controls, dt, tuning = {}) {
-  // Smooth throttle & boost resource update
-  if (controls.throttleUp) {
-    plane.throttle = Math.min(1, plane.throttle + dt * 1.4);
-  } else if (controls.airbrake) {
-    plane.throttle = Math.max(0.08, plane.throttle - dt * 1.8);
-  } else {
-    // Gentle hold at cruise throttle (~0.78) unless user adjusts
-    plane.throttle += (0.78 - plane.throttle) * Math.min(1, dt * 0.35);
+  // Persistent 0..100 throttle lever:
+  //  - Discrete taps (`throttleDelta`) step immediately
+  //  - Holding Up/Down ramps smoothly at 45/sec across 0..100
+  //  - Releasing holds the exact thrust setting indefinitely (no auto-return)
+  let pct = typeof plane.throttlePct === 'number' ? plane.throttlePct : (plane.throttle ?? 0.75) * 100;
+  if (controls.throttleDelta) {
+    pct += controls.throttleDelta;
   }
+  if (controls.throttleUp) {
+    pct += dt * 45;
+  } else if (controls.throttleDown) {
+    pct -= dt * 45;
+  }
+  pct = Math.max(0, Math.min(100, pct));
+  plane.throttlePct = pct;
+  plane.throttle = Math.round(pct) / 100;
 
   const boosting = controls.boost && plane.boost > 0.02;
   if (boosting) {
@@ -333,8 +341,9 @@ export function stepPlane(plane, planets, controls, dt, tuning = {}) {
     plane.boost = Math.min(1, plane.boost + dt * 0.14);
   }
 
+  const airbrakeActive = Boolean(controls.airbrake || (controls.throttleDown && plane.throttle <= 0.001));
   plane.elevatorDeflect += (controls.steer - plane.elevatorDeflect) * Math.min(1, dt * 16);
-  plane.airbrakeDeploy += ((controls.airbrake ? 1 : 0) - plane.airbrakeDeploy) * Math.min(1, dt * 14);
+  plane.airbrakeDeploy += ((airbrakeActive ? 1 : 0) - plane.airbrakeDeploy) * Math.min(1, dt * 14);
   plane.flightTime += dt;
 
   // Midpoint RK2 step
@@ -392,10 +401,17 @@ export function predictFlightPath(plane, planets, controls, tuning = {}, steps =
     angle: plane.angle,
     omega: plane.omega,
     throttle: plane.throttle,
+    throttlePct: typeof plane.throttlePct === 'number' ? plane.throttlePct : plane.throttle * 100,
     boost: plane.boost,
     elevatorDeflect: plane.elevatorDeflect,
     airbrakeDeploy: plane.airbrakeDeploy,
     flightTime: plane.flightTime,
+  };
+  const previewControls = {
+    ...controls,
+    throttleDelta: 0,
+    throttleUp: false,
+    throttleDown: false,
   };
 
   const pts = [{ x: simPlane.x, y: simPlane.y }];
@@ -403,7 +419,7 @@ export function predictFlightPath(plane, planets, controls, tuning = {}, steps =
 
   for (let i = 0; i < steps; i++) {
     stepOrbitingPlanet(simPlanets, dt);
-    stepPlane(simPlane, simPlanets, controls, dt, tuning);
+    stepPlane(simPlane, simPlanets, previewControls, dt, tuning);
     pts.push({ x: simPlane.x, y: simPlane.y });
 
     for (let p = 0; p < simPlanets.length; p++) {

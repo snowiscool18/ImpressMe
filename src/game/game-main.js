@@ -15,6 +15,8 @@ class Aero8App {
 
     this.keys = new Set();
     this.touchInput = { left: false, right: false, boost: false, brake: false };
+    this.pendingThrottleDelta = 0;
+    this.throttleHold = { up: 0, down: 0 };
 
     this.camera = {
       x: 0,
@@ -60,6 +62,8 @@ class Aero8App {
       valAoA: $('val-aoa'),
       valGrav: $('val-grav'),
       valRho: $('val-rho'),
+      valThrust: $('val-thrust'),
+      barThrust: $('bar-thrust'),
       barBoost: $('bar-boost'),
       hullPips: [$('hull-1'), $('hull-2'), $('hull-3')],
       flagStall: $('flag-stall'),
@@ -174,12 +178,14 @@ class Aero8App {
       }
 
       // Quick-launch from title screen on flight keys
+      let justLaunched = false;
       if (
         this.game.phase === 'title' &&
         ['Space', 'Enter', 'KeyW', 'KeyA', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowRight'].includes(code)
       ) {
         this.game.reset('playing');
         this._syncUI();
+        justLaunched = true;
       }
 
       if (this.game.phase === 'gameover' && (code === 'KeyR' || code === 'Space' || code === 'Enter')) {
@@ -217,16 +223,31 @@ class Aero8App {
         return;
       }
 
+      // Discrete thrust tap (+5 / -5 on initial key press) while playing
+      if (!e.repeat && !this.keys.has(code) && this.game.phase === 'playing' && !justLaunched) {
+        if (code === 'ArrowUp' || code === 'KeyW') {
+          this.pendingThrottleDelta += 5;
+          this.throttleHold.up = 0;
+        } else if (code === 'ArrowDown' || code === 'KeyS') {
+          this.pendingThrottleDelta -= 5;
+          this.throttleHold.down = 0;
+        }
+      }
+
       this.keys.add(code);
     });
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
+      if (e.code === 'ArrowUp' || e.code === 'KeyW') this.throttleHold.up = 0;
+      if (e.code === 'ArrowDown' || e.code === 'KeyS') this.throttleHold.down = 0;
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
       this.touchInput = { left: false, right: false, boost: false, brake: false };
+      this.pendingThrottleDelta = 0;
+      this.throttleHold = { up: 0, down: 0 };
     });
 
     // Touch button hold bindings
@@ -234,11 +255,16 @@ class Aero8App {
       const on = (e) => {
         e.preventDefault();
         this.touchInput[key] = true;
+        if (key === 'brake' && this.game.phase === 'playing') {
+          this.pendingThrottleDelta -= 5;
+          this.throttleHold.down = 0;
+        }
         el.classList.add('pressed');
       };
       const off = (e) => {
         e.preventDefault();
         this.touchInput[key] = false;
+        if (key === 'brake') this.throttleHold.down = 0;
         el.classList.remove('pressed');
       };
       el.addEventListener('pointerdown', on);
@@ -253,16 +279,36 @@ class Aero8App {
     bindHold(this.dom.touchBoost, 'boost');
   }
 
-  _readControls() {
+  _readControls(dt) {
     const left = this.keys.has('KeyA') || this.keys.has('ArrowLeft') || this.touchInput.left;
     const right = this.keys.has('KeyD') || this.keys.has('ArrowRight') || this.touchInput.right;
     // Left pitch = CCW (+1), Right pitch = CW (-1)
     const steer = (left ? 1 : 0) - (right ? 1 : 0);
 
+    const holdingUp = this.keys.has('KeyW') || this.keys.has('ArrowUp');
+    const holdingDown = this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touchInput.brake;
+
+    if (holdingUp) {
+      this.throttleHold.up += dt;
+    } else {
+      this.throttleHold.up = 0;
+    }
+
+    if (holdingDown) {
+      this.throttleHold.down += dt;
+    } else {
+      this.throttleHold.down = 0;
+    }
+
+    const throttleDelta = this.pendingThrottleDelta;
+    this.pendingThrottleDelta = 0;
+
     return {
       steer,
-      throttleUp: this.keys.has('KeyW') || this.keys.has('ArrowUp'),
-      airbrake: this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touchInput.brake,
+      throttleDelta,
+      throttleUp: holdingUp && this.throttleHold.up >= 0.18,
+      throttleDown: holdingDown && this.throttleHold.down >= 0.18,
+      airbrake: this.keys.has('KeyC') || this.keys.has('KeyB'),
       boost: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('Space') || this.touchInput.boost,
     };
   }
@@ -332,6 +378,10 @@ class Aero8App {
       d.flagGraze.classList.toggle('visible', pl.grazeIntensity > 0.12 && !tel.stalled);
     }
 
+    const thrustPct = Math.round(pl.throttle * 100);
+    if (d.valThrust) d.valThrust.textContent = `${thrustPct}`;
+    if (d.barThrust) d.barThrust.style.width = `${thrustPct}%`;
+
     d.barBoost.style.width = `${Math.round(pl.boost * 100)}%`;
 
     for (let i = 0; i < 3; i++) {
@@ -357,7 +407,7 @@ class Aero8App {
     const rawDt = Math.min(0.05, Math.max(0.001, (now - this._lastRaf) / 1000));
     this._lastRaf = now;
 
-    const controls = this._readControls();
+    const controls = this._readControls(rawDt);
     const events = this.game.update(rawDt, controls);
 
     for (const ev of events) {

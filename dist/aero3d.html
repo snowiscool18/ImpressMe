@@ -3879,8 +3879,8 @@ class AeroAudioEngine {
     const baseHz = 62 + plane.throttle * 52 + boost * 42 + tel.airspeed * 14;
     this.engineOsc1.frequency.setTargetAtTime(baseHz, now, 0.05);
     this.engineOsc2.frequency.setTargetAtTime(baseHz * 2.01, now, 0.05);
-    this.engineFilter.frequency.setTargetAtTime(190 + plane.throttle * 260 + boost * 620, now, 0.05);
-    this.engineGain.gain.setTargetAtTime(0.055 + plane.throttle * 0.055 + boost * 0.06, now, 0.06);
+    this.engineFilter.frequency.setTargetAtTime(170 + plane.throttle * 280 + boost * 620, now, 0.05);
+    this.engineGain.gain.setTargetAtTime(plane.throttle * 0.11 + boost * 0.06, now, 0.06);
 
     // Airflow rushing scales organically with real dynamic pressure q = 0.5 * rho * V^2
     const qNorm = Math.min(1.6, tel.q * 0.45);
