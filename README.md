@@ -1,61 +1,75 @@
-# APHELION
+# APHELION & AERO-8
 
-**A real-time 4th-order symplectic N-body gravitational observatory, GPU spacetime potential renderer, and polyphonic orbital instrument.**
+**A zero-dependency WebGL2 3D/2D zero-G aerodynamic flight game and 4th-order symplectic N-body gravitational observatory.**
 
-Zero external runtime dependencies. Pure ES modules, WebGL2 shaders, Web Audio API physical modeling, and a Node-native astrodynamics test suite.
+Zero external runtime dependencies. Pure ES modules, custom WebGL2 GLSL 300 es shaders, procedural Web Audio synthesis, and a Node-native physics & astrodynamics test suite.
+
+---
+
+## Editions Included
+
+| Version | Route | Experience |
+| --- | --- | --- |
+| **`v3.0.0`** | `/` (`index.html`) | **AERO-8 3D** — 6-DOF quaternion aerodynamic jet flying in zero ambient gravity with universal 3D air around two fixed planets and a third planet in an exact 3D inclined Newtonian Figure-8 orbit. |
+| **`v2.0.0`** | `/aero2d.html` | **AERO-8 2D** — Top-down aerodynamic zero-G flight game through two fixed planets + Figure-8 orbiter with GPU spacetime contours and live force vectors. |
+| **`v1.0.0`** | `/observatory.html` | **APHELION Observatory** — Interactive 4th-order Yoshida symplectic N-body sandbox, live Euler/Verlet/Yoshida energy drift comparison, Newton–Raphson $L_1$–$L_5$ solver, Roche tidal shredding, and Karplus–Strong orbital acoustics. |
 
 ---
 
 ## Highlights
 
-### 1. Symplectic Physics & Exact Astrodynamics (`src/physics/`)
-- **4th-Order Yoshida Symplectic Integrator** (`yoshida4`): Triple-jump Forest–Ruth coefficients conserving total Hamiltonian energy to $\Delta E / |E_0| \sim 10^{-10}$ and angular momentum to $< 10^{-12}$, with **exact algebraic time-reversibility** (press `R` to run orbits backward to their initial state).
-- **Live Integrator Switcher**: Toggle live between **Yoshida 4th-Order**, **Velocity Verlet (2nd-Order)**, and **Forward Euler (1st-Order)** inside the Telemetry drawer to observe secular non-symplectic energy drift in real time.
-- **Exact Newton–Raphson Lagrange Solver**: Solves the restricted three-body collinear quintic equation to machine precision ($< 10^{-10}$ force residual) for $L_1, L_2, L_3$ alongside exact equilateral $L_4, L_5$ equilibria with live Routh stability classification ($\mu < 0.03852$).
-- **Real-Time Predictive Slingshot Rollout**: Click and drag anywhere to launch planets, gas giants, stars, or black-hole singularities—an isolated symplectic rollout previews 260 future steps in real time (`BOUND ORBIT`, `ESCAPE`, `ROCHE SHRED`, or `IMPACT`). Hold `Shift` or toggle **Auto-Orbit** for instantaneous circular orbital velocity $v = \sqrt{GM/r}$.
-- **Roche-Limit Tidal Disruption & Momentum-Conserving Mergers**: Bodies crossing a star's or singularity's fluid Roche radius $d_R = 2.44 R_M (\rho_M / \rho_m)^{1/3}$ shred into co-orbiting streams of glowing tidal debris.
+### AERO-8 3D (`src/game3d/`)
+- **Exact 3D Inclined Euler Figure-8 System**: Two anchored planets (`Solis`, `Caelum`) at $(\pm 1.05, 0, 0)$ and an orbiting third planet (`Vesper`) sweeping a $22^\circ$-inclined Newtonian Figure-8 integrated via 4th-order Yoshida symplectic steps (full-period closure $< 10^{-10}$).
+- **6-DOF Universal-Air Aerodynamics**: Gimbal-lock-free quaternion flight with strictly orthogonal 3D wing lift, sideslip tailfin restoring force, parasitic/induced/stall/airbrake drag, smooth stall separation above $\pm 26^\circ$ AoA, weathercock stability, planetary atmospheric compression, and 3D slipstream wakes.
+- **Custom Native WebGL2 3D Renderer**: Procedural 3D FBM planets with Rayleigh Fresnel atmosphere graze halos, live 3D deformed gravitational potential funnel mesh, sculpted 3D swept-wing aircraft with animated elevons/airbrakes/afterburner cone, 3D torus Chrono-Gates, and 620 streaming 3D air motes.
+- **Avionics HUD & 3 Camera Modes**: Projected Flight Path Marker (`—o—`), boresight reticle, off-screen 3D gate compass, live 3D `LIFT / DRAG / THRUST / GRAV` vectors (`V`), 3D Elevation Mini-Radar, and `Tab` camera cycling (**Chase 3D**, **Cockpit**, **Tactical**).
 
-### 2. Curated Peer-Reviewed Presets (`src/physics/presets.js`)
-| Key | Preset | Dynamical System |
-| --- | --- | --- |
-| `1` | **Figure-8** | Exact Chenciner–Montgomery (2000) / Carles Simó equal-mass periodic three-body choreography ($T = 6.32591398$). |
-| `2` | **Moth I** | Šuvakov–Dmitrašinović (2013, *PRL* `I.B.1`) periodic orbit refined via Gauss–Newton shooting to $10^{-12}$ continuum closure ($T = 14.8943055130031$). |
-| `3` | **Lagrange Trojans** | 140 Trojan asteroids librating around stable $L_4 / L_5$ points in a co-rotating reference frame. |
-| `4` | **Shepherd Rings** | 650 Keplerian icy ring particles sculpted dynamically by two perturbing shepherd moons. |
-| `5` | **Binary Merger** | Compact black-hole binary with quadrupole gravitational-wave radiation reaction, live $m=2$ spacetime strain ripples, and merger ringdown. |
-| `6` | **Chaos Twin** | Two twin probes separated by $\Delta x_0 = 10^{-5}$ inside a chaotic triple-star field with a live $\log_{10}|\Delta \mathbf{r}(t)|$ Lyapunov divergence plotter. |
-| `7` | **Resonant System** | Multi-planet system with an eccentric grazing comet ($e = 0.68$). |
-| `8` | **Atelier** | Blank gravitational canvas for freeform orbital sculpting. |
-
-### 3. WebGL2 Spacetime Manifold & HiDPI Celestial Overlay (`src/render/`)
-- **Analytical Iso-Potential Contours**: Screen-space derivative (`fwidth`) anti-aliased topographic contours of $\Phi(\mathbf{x}) = -\sum_i Gm_i / |\mathbf{x} - \mathbf{x}_i|$ with directional hill-shading.
-- **Live Roche / Jacobi Equipotentials**: Switching to **Co-Rotating Frame (`C`)** injects the centrifugal potential $\frac{1}{2}\omega^2 |\mathbf{x} - \mathbf{r}_{\text{cm}}|^2$ directly in the fragment shader, revealing exact Hill spheres and $L_1$–$L_5$ saddle/hilltop topology.
-- **Schwarzschild Gravitational Lensing & Quadrupole Waves**: Procedural starfield deflected around massive stars and singularities, modulated by binary inspiral strain waves and expanding merger ringdown pulses.
-- **Dual Editorial Themes**: **Dark Observatory** (warm obsidian, antique bronze, alabaster) and **Archival Light** (rag parchment, copperplate sepia contours).
-
-### 4. Physical-Modeling Orbital Acoustics (`src/audio/harmonica.js`)
-- Real-time **Karplus–Strong plucked string synthesis** with stereo panning and a procedurally generated **algorithmic convolution reverb**.
-- Periapsis passages trigger quantized harmonic plucks in **Just Lydian**, **Pentatonic**, or **Dorian** tunings; mergers sound a deep sub-harmonic gong and Roche disruptions cascade across crystalline upper harmonics.
+### APHELION Observatory (`src/physics/`, `src/render/`, `src/audio/`)
+- 4th-order time-reversible **Yoshida** symplectic integrator conserving energy to $\Delta E / |E_0| \sim 10^{-10}$ and angular momentum to $< 10^{-12}$.
+- 8 presets including **Chenciner–Montgomery Figure-8**, Gauss–Newton $10^{-12}$-refined **Šuvakov Moth I**, **Lagrange Trojans**, **Shepherd Rings**, **Binary Merger** (quadrupole gravitational waves), and **Chaos Twin** (Lyapunov divergence).
 
 ---
 
 ## Quick Start
 
 ```bash
-# Run the automated astrodynamics & numerical verification test suite
+# Run all automated physics, aerodynamics, orbital, and version-sync tests
 npm test
 
-# Launch local dev server (http://127.0.0.1:4173)
-npm run dev
+# Start the server locally (http://localhost:8080, plus /version and /healthz)
+npm start
 
-# Build a zero-dependency self-contained single-file HTML bundle (dist/index.html)
+# Build self-contained single-file HTML bundles into dist/
 npm run build
+
+# Bump semantic version across package.json, src/version.js, and index.html
+npm run version:bump -- patch   # or minor | major | X.Y.Z
 ```
 
-## Controls
+### Runtime Version Endpoint
 
-- **Drag empty space**: Slingshot launch with live predicted trajectory
-- **Shift + Click** (or **Auto-Orbit**): Instant circular orbit around the dominant attractor
-- **Click body**: Inspect osculating Keplerian elements ($a, e, T, |v|$) · **Double-click**: Follow body
-- **Right-drag / Alt-drag**: Pan · **Scroll / Pinch**: Zoom
-- **Shortcuts**: `Space` Play/Pause · `R` Reverse Time · `T` Telemetry · `C` Co-Rotate · `L` Lagrange $L_1$–$L_5$ · `F` Contours · `M` Sound · `H` Zen Mode · `0` Reset · `1–8` Presets
+`GET /version` returns live build and edition metadata:
+
+```json
+{
+  "name": "aphelion",
+  "version": "3.0.0",
+  "revision": "local",
+  "editions": {
+    "aero3d": { "path": "/", "version": "3.0.0" },
+    "aero2d": { "path": "/aero2d.html", "version": "2.0.0" },
+    "observatory": { "path": "/observatory.html", "version": "1.0.0" }
+  }
+}
+```
+
+## Controls (AERO-8 3D)
+
+- **`W` / `S`** or **`↑` / `↓`**: Pitch (invertible in **Physics**)
+- **`A` / `D`** or **`←` / `→`**: Roll
+- **`Q` / `E`**: Rudder Yaw
+- **`Shift` / `Space`**: Afterburner Boost · **`C` / `Ctrl`**: Airbrakes
+- **`Tab`**: Cycle Camera (**Chase 3D** → **Cockpit** → **Tactical**)
+- **`V`**: Toggle Live 3D Force Vectors · **`M`**: Engine & Wind Audio · **`R`**: Restart
+
+See [CHANGELOG.md](./CHANGELOG.md) for full release history.

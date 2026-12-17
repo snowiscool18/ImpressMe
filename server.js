@@ -20,6 +20,9 @@ const MIME = {
 
 const ALLOWED_ROOTS = new Set(['index.html', 'aero2d.html', 'observatory.html', 'styles', 'src', 'dist']);
 
+const pkgRaw = await fs.readFile(path.join(__dirname, 'package.json'), 'utf8');
+const { name: APP_NAME, version: APP_VERSION } = JSON.parse(pkgRaw);
+
 const server = http.createServer(async (req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     res.writeHead(405, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -30,8 +33,25 @@ const server = http.createServer(async (req, res) => {
   try {
     const reqPath = (req.url || '/').split('?')[0];
     if (reqPath === '/healthz') {
-      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end('{"status":"ok"}');
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'X-App-Version': APP_VERSION });
+      res.end(JSON.stringify({ status: 'ok', version: APP_VERSION }));
+      return;
+    }
+
+    if (reqPath === '/version') {
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-cache' });
+      res.end(
+        JSON.stringify({
+          name: APP_NAME,
+          version: APP_VERSION,
+          revision: process.env.K_REVISION || 'local',
+          editions: {
+            aero3d: { path: '/', version: APP_VERSION },
+            aero2d: { path: '/aero2d.html', version: '2.0.0' },
+            observatory: { path: '/observatory.html', version: '1.0.0' },
+          },
+        })
+      );
       return;
     }
 

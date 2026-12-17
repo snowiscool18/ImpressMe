@@ -1,13 +1,14 @@
 {
   "name": "aphelion",
-  "version": "1.0.0",
-  "description": "Symplectic N-body gravitational observatory, WebGL2 spacetime renderer, and polyphonic orbital instrument.",
+  "version": "3.0.0",
+  "description": "AERO-8 3D/2D zero-G aerodynamic three-planet Figure-8 flight game and APHELION symplectic gravitational observatory.",
   "type": "module",
   "scripts": {
     "start": "node server.js",
     "dev": "node scripts/dev-server.mjs",
     "test": "node --test tests/*.test.mjs",
-    "build": "node scripts/build-standalone.mjs"
+    "build": "node scripts/build-standalone.mjs",
+    "version:bump": "node scripts/bump-version.mjs"
   },
   "keywords": [
     "n-body",
