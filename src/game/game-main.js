@@ -346,10 +346,10 @@ class Aero8App {
     this.spacetime.resize(w, h, dpr);
     this.renderer.resize(w, h, dpr);
 
-    // Ensure full 5-planet span (including Nyx's ±1.95 x, ±1.64 y confocal halo) fits cleanly with HUD clearance
+    // Ensure full 5-planet span (including Nyx's ±1.95 x, ±1.64 y confocal halo) fits cleanly across wide & narrow screens
     const aspect = w / Math.max(1, h);
-    const minZoomForWidth = 2.82 / Math.max(0.75, aspect);
-    this.baseZoom = Math.max(2.12, minZoomForWidth);
+    const minZoomForWidth = 2.48 / Math.max(0.42, aspect);
+    this.baseZoom = Math.max(2.15, minZoomForWidth);
     this.camera.zoom = this.baseZoom;
   }
 

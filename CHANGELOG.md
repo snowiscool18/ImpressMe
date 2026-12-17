@@ -4,6 +4,12 @@ All notable changes to **ImpressMe / APHELION / AERO-8** are documented in this 
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [2.1.1] - 2026-12-17
+
+### Fixed
+- **Deployment Cache-Busting for ES Modules**: Updated `server.js` to serve HTML with `Cache-Control: no-store, no-cache, must-revalidate` and automatically prefix stylesheet/module entry paths with `/assets/<version>-<revision>/` so every relative ES import (`constants.js`, `aero-physics.js`, `game-engine.js`, `game-renderer.js`, etc.) always fetches the live deployment immediately on normal reload without stale `v2.0.0` browser cache.
+- **Narrow/Portrait Viewport Framing**: Adjusted `game-main.js` zoom calculation so all 5 planets (`Solis`, `Caelum`, `Vesper`, `Lyra`, `Nyx`) stay framed inside narrow and portrait viewports.
+
 ## [2.1.0] - 2026-12-17
 
 ### Changed

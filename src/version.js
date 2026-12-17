@@ -3,7 +3,7 @@
  * Kept synchronized with package.json by `scripts/bump-version.mjs`.
  */
 
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.1.1';
 
 export const EDITIONS = Object.freeze({
   aero2d: { name: 'AERO-8 2D', version: APP_VERSION, path: '/' },
