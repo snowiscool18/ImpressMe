@@ -766,6 +766,10 @@ kbd {
         <span class="stat-label">Gates</span>
         <span id="val-gates" class="stat-value font-mono-num sage">0</span>
       </div>
+      <div class="stat-col">
+        <span class="stat-label">Kills</span>
+        <span id="val-kills" class="stat-value font-mono-num" style="color:var(--a8-danger)">0</span>
+      </div>
       <div id="col-timer" class="stat-col">
         <span class="stat-label">Clock</span>
         <span id="val-timer" class="stat-value font-mono-num">60.0s</span>
@@ -774,7 +778,7 @@ kbd {
 
     <div class="center-bar hud-surface">
       <h1 class="brand-wordmark font-serif-title">Aero-8</h1>
-      <span id="app-version-tag" class="version-tag" title="Version 2.3.0">v2.3.0</span>
+      <span id="app-version-tag" class="version-tag" title="Version 2.4.0">v2.4.0</span>
       <div class="mode-pills" role="group" aria-label="Flight Mode">
         <button id="btn-mode-arcade" class="pill-btn active" type="button">Arcade Run</button>
         <button id="btn-mode-free" class="pill-btn" type="button">Free Flight</button>
@@ -850,8 +854,8 @@ kbd {
       </p>
       <div class="key-grid">
         <div class="key-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span>Pitch Wing</span></div>
-        <div class="key-item"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> <span>Thrust (0–100)</span></div>
-        <div class="key-item"><kbd>Shift</kbd> / <kbd>Space</kbd> <span>Afterburner</span></div>
+        <div class="key-item"><kbd>↑</kbd><kbd>Shift</kbd> / <kbd>↓</kbd> <span>Thrust (0–100%)</span></div>
+        <div class="key-item"><kbd>Space</kbd> <span>Fire Cannon</span></div>
         <div class="key-item"><kbd>V</kbd> <span>Force Vectors</span></div>
       </div>
       <div class="hero-actions">
@@ -894,7 +898,8 @@ kbd {
     </div>
     <div class="touch-group">
       <button id="touch-brake" class="touch-btn hud-surface" type="button">THRUST −</button>
-      <button id="touch-boost" class="touch-btn hud-surface" type="button">BOOST</button>
+      <button id="touch-boost" class="touch-btn hud-surface" type="button">BOOST +</button>
+      <button id="touch-fire" class="touch-btn hud-surface" type="button">FIRE</button>
     </div>
   </div>
 
@@ -919,12 +924,8 @@ kbd {
       <span id="val-rho" class="gauge-val font-mono-num">1.00 ρ</span>
     </div>
     <div class="gauge-cell">
-      <span class="stat-label">Thrust <span id="val-thrust" class="font-mono-num" style="color:var(--a8-ink);margin-left:3px">75</span></span>
-      <div class="bar-track"><div id="bar-thrust" class="bar-fill sage" style="width:75%"></div></div>
-    </div>
-    <div class="gauge-cell">
-      <span class="stat-label">Afterburner</span>
-      <div class="bar-track"><div id="bar-boost" class="bar-fill"></div></div>
+      <span class="stat-label">Thrust <span id="val-thrust" class="font-mono-num" style="color:var(--a8-ink);margin-left:3px">50%</span></span>
+      <div class="bar-track" style="width:92px"><div id="bar-thrust" class="bar-fill sage" style="width:50%"></div></div>
     </div>
     <div class="gauge-cell">
       <span class="stat-label">Hull</span>
@@ -1074,8 +1075,8 @@ const AERO_CONFIG = Object.freeze({
   liftSlope: 6.2,
   postStallLift: 2.05,
   stallAngleRad: (26 * Math.PI) / 180,
-  cruiseThrust: 1.75,
-  boostThrust: 1.85,
+  cruiseThrust: 2.40,
+  boostThrust: 0.0,
   inertia: 0.11,
   weathercockK: 4.6,
   elevatorK: 1.52,
@@ -1339,9 +1340,8 @@ function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
   const dragX = -ux * dragMag;
   const dragY = -uy * dragMag;
 
-  const boostActive = controls.boost && plane.boost > 0.02 ? 1 : 0;
-  const thrustMag =
-    AERO_CONFIG.cruiseThrust * plane.throttle + AERO_CONFIG.boostThrust * boostActive;
+  const boostActive = plane.throttle >= 0.82 ? 1 : 0;
+  const thrustMag = AERO_CONFIG.cruiseThrust * plane.throttle;
   const thrustX = cosT * thrustMag;
   const thrustY = sinT * thrustMag;
 
@@ -1359,7 +1359,7 @@ function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
   const weathercockTorque = -AERO_CONFIG.weathercockK * air.rho * airspeed * airspeed * Math.sin(alpha);
   const controlAuthority =
     AERO_CONFIG.elevatorK * air.rho * airspeed * airspeed +
-    AERO_CONFIG.propwashK * (0.45 + plane.throttle + boostActive * 0.9);
+    AERO_CONFIG.propwashK * (0.45 + plane.throttle * 1.35);
   const elevatorTorque = controls.steer * controlAuthority;
   const dampCoeff = AERO_CONFIG.angularDamp * (air.rho * airspeed + 0.55);
   const dampingTorque = -dampCoeff * (alphaRate + 0.16 * plane.omega);
@@ -1402,30 +1402,26 @@ function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
  */
 function stepPlane(plane, planets, controls, dt, tuning = {}) {
   // Persistent 0..100 throttle lever:
+  //  - Starts at 50%
   //  - Discrete taps (`throttleDelta`) step immediately
-  //  - Holding Up/Down ramps smoothly at 45/sec across 0..100
+  //  - Holding Up/Boost or Down ramps smoothly at 25/sec (50% -> 100% or 50% -> 0% in exactly 2.0s)
   //  - Releasing holds the exact thrust setting indefinitely (no auto-return)
-  let pct = typeof plane.throttlePct === 'number' ? plane.throttlePct : (plane.throttle ?? 0.75) * 100;
+  let pct = typeof plane.throttlePct === 'number' ? plane.throttlePct : (plane.throttle ?? 0.5) * 100;
   if (controls.throttleDelta) {
     pct += controls.throttleDelta;
   }
-  if (controls.throttleUp) {
-    pct += dt * 45;
-  } else if (controls.throttleDown) {
-    pct -= dt * 45;
+  const rampingUp = Boolean(controls.throttleUp || controls.boost);
+  const rampingDown = Boolean(controls.throttleDown);
+  if (rampingUp && !rampingDown) {
+    pct += dt * 25;
+  } else if (rampingDown && !rampingUp) {
+    pct -= dt * 25;
   }
   pct = Math.max(0, Math.min(100, pct));
   plane.throttlePct = pct;
   plane.throttle = Math.round(pct) / 100;
 
-  const boosting = controls.boost && plane.boost > 0.02;
-  if (boosting) {
-    plane.boost = Math.max(0, plane.boost - dt * 0.42);
-  } else {
-    plane.boost = Math.min(1, plane.boost + dt * 0.14);
-  }
-
-  const airbrakeActive = Boolean(controls.airbrake || (controls.throttleDown && plane.throttle <= 0.001));
+  const airbrakeActive = Boolean(controls.airbrake || (rampingDown && plane.throttle <= 0.001));
   plane.elevatorDeflect += (controls.steer - plane.elevatorDeflect) * Math.min(1, dt * 16);
   plane.airbrakeDeploy += ((airbrakeActive ? 1 : 0) - plane.airbrakeDeploy) * Math.min(1, dt * 14);
   plane.flightTime += dt;
@@ -1496,6 +1492,7 @@ function predictFlightPath(plane, planets, controls, tuning = {}, steps = 36, dt
     throttleDelta: 0,
     throttleUp: false,
     throttleDown: false,
+    boost: false,
   };
 
   const pts = [{ x: simPlane.x, y: simPlane.y }];
@@ -1521,7 +1518,10 @@ function predictFlightPath(plane, planets, controls, tuning = {}, steps = 36, dt
 // ===== src/game/chaser-ai.js =====
 const CHASER_CONFIG = Object.freeze({
   boltSpeed: 3.15,
+  playerBoltSpeed: 3.65,
+  playerFireInterval: 0.16,
   boltGravityFactor: 0.55,
+  playerBoltGravityFactor: 0.45,
   boltMaxLife: 2.1,
   burstCount: 3,
   burstGap: 0.17,
@@ -1532,9 +1532,11 @@ const CHASER_CONFIG = Object.freeze({
   maxAimAngleRad: (18 * Math.PI) / 180,
   respawnDelay: 4.5,
   hitRadius: 0.088,
+  chaserHitRadius: 0.135,
   dodgeRadius: 0.21,
-  minThrottlePct: 62,
-  maxThrottlePct: 90,
+  chaserMaxHp: 3,
+  minThrottlePct: 44,
+  maxThrottlePct: 68,
 });
 
 /**
@@ -1562,8 +1564,8 @@ function createChaserPlane(targetPlane = null) {
     vy: Math.sin(initAngle) * 1.15,
     angle: initAngle,
     omega: 0,
-    throttlePct: 80,
-    throttle: 0.80,
+    throttlePct: 56,
+    throttle: 0.56,
     boost: 0.75,
     elevatorDeflect: 0,
     airbrakeDeploy: 0,
@@ -1574,6 +1576,9 @@ function createChaserPlane(targetPlane = null) {
     leftTrail: [],
     rightTrail: [],
     alive: true,
+    hp: CHASER_CONFIG.chaserMaxHp,
+    maxHp: CHASER_CONFIG.chaserMaxHp,
+    hitFlash: 0,
     respawnTimer: 0,
     graceTimer: 2.2,
     fireCooldown: 1.1,
@@ -1681,11 +1686,11 @@ function computeChaserControls(chaser, target, planets) {
     ? CHASER_CONFIG.maxThrottlePct
     : dist < 0.72
       ? CHASER_CONFIG.minThrottlePct
-      : 78;
+      : 56;
   const curPct = typeof chaser.throttlePct === 'number' ? chaser.throttlePct : chaser.throttle * 100;
   const throttleUp = curPct < targetPct - 2;
   const throttleDown = curPct > targetPct + 2;
-  const boost = dist > 2.3 && Math.abs(steerErr) < 0.35 && chaser.boost > 0.5;
+  const boost = false;
 
   const inLockEnvelope =
     clearLOS &&
@@ -1730,6 +1735,27 @@ function spawnChaserBolt(chaser) {
     trail: [{ x: bx, y: by }],
     nearMissAwarded: false,
     minDistToPlayer: Infinity,
+    owner: 'chaser',
+  };
+}
+
+/**
+ * Spawn a glowing teal-ivory cannon bolt from the player's nose when pressing Space.
+ */
+function spawnPlayerBolt(plane) {
+  const cos = Math.cos(plane.angle);
+  const sin = Math.sin(plane.angle);
+  const bx = plane.x + cos * 0.082;
+  const by = plane.y + sin * 0.082;
+  return {
+    x: bx,
+    y: by,
+    vx: cos * CHASER_CONFIG.playerBoltSpeed + plane.vx * 0.35,
+    vy: sin * CHASER_CONFIG.playerBoltSpeed + plane.vy * 0.35,
+    life: 1.9,
+    maxLife: 1.9,
+    trail: [{ x: bx, y: by }],
+    owner: 'player',
   };
 }
 
@@ -1800,6 +1826,65 @@ function stepChaserBolts(bolts, planets, player, dt, tuning = {}) {
   return events;
 }
 
+/**
+ * Advance player cannon bolts under real 5-planet gravity, checking for
+ * planet crust impacts and direct hits on the hostile chaser interceptor.
+ */
+function stepPlayerBolts(bolts, planets, chaser, dt, tuning = {}) {
+  const events = [];
+  const gScale = (tuning.gravityScale ?? 1.5) * CHASER_CONFIG.playerBoltGravityFactor;
+
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const b = bolts[i];
+    b.life -= dt;
+    if (b.life <= 0) {
+      bolts.splice(i, 1);
+      continue;
+    }
+
+    const g = computePlaneGravity(b.x, b.y, planets, gScale);
+    b.vx += g.gx * dt;
+    b.vy += g.gy * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    b.trail.push({ x: b.x, y: b.y });
+    if (b.trail.length > 9) b.trail.shift();
+
+    if (Math.hypot(b.x, b.y) > 5.2) {
+      bolts.splice(i, 1);
+      continue;
+    }
+
+    // Check planet impact
+    let hitPlanet = null;
+    for (let p = 0; p < planets.length; p++) {
+      const pl = planets[p];
+      if (Math.hypot(b.x - pl.x, b.y - pl.y) < pl.radius + 0.015) {
+        hitPlanet = pl;
+        break;
+      }
+    }
+    if (hitPlanet) {
+      events.push({ kind: 'playerBoltPlanet', x: b.x, y: b.y, color: hitPlanet.atmoColor });
+      bolts.splice(i, 1);
+      continue;
+    }
+
+    // Check direct hit against the hostile chaser interceptor
+    if (chaser && chaser.alive) {
+      const dist = Math.hypot(b.x - chaser.x, b.y - chaser.y);
+      if (dist < CHASER_CONFIG.chaserHitRadius) {
+        events.push({ kind: 'chaserHit', x: b.x, y: b.y });
+        bolts.splice(i, 1);
+        continue;
+      }
+    }
+  }
+
+  return events;
+}
+
 // ===== src/game/game-engine.js =====
 function createInitialPlane() {
   return {
@@ -1809,9 +1894,10 @@ function createInitialPlane() {
     vy: 0.42,
     angle: Math.atan2(0.42, 1.18),
     omega: 0,
-    throttlePct: 75,
-    throttle: 0.75,
+    throttlePct: 50,
+    throttle: 0.50,
     boost: 1.0,
+    fireCooldown: 0,
     elevatorDeflect: 0,
     airbrakeDeploy: 0,
     flightTime: 0,
@@ -1873,6 +1959,7 @@ class AeroGameEngine {
     this.plane = createInitialPlane();
     this.chaser = createChaserPlane(this.plane);
     this.projectiles = [];
+    this.playerProjectiles = [];
     this.chaserKills = 0;
     this.dodgeToastCooldown = 0;
     this.phase = nextPhase;
@@ -2048,7 +2135,29 @@ class AeroGameEngine {
         this.chaser.hasLineOfSight = chaserCtrl.clearLOS;
       }
 
+      // Player nose cannon firing on Space while playing
+      this.plane.fireCooldown = Math.max(0, (this.plane.fireCooldown || 0) - dt);
+      if (this.phase === 'playing' && effectiveControls.fire && this.plane.fireCooldown <= 0) {
+        const pBolt = spawnPlayerBolt(this.plane);
+        this.playerProjectiles.push(pBolt);
+        this.plane.fireCooldown = CHASER_CONFIG.playerFireInterval;
+        events.push({ kind: 'playerShot' });
+        if (this.particles.length < 280) {
+          this.particles.push({
+            x: pBolt.x,
+            y: pBolt.y,
+            vx: this.plane.vx + Math.cos(this.plane.angle) * 0.7,
+            vy: this.plane.vy + Math.sin(this.plane.angle) * 0.7,
+            size: 3.0,
+            color: '#C7F2E8',
+            life: 0.42,
+            decay: 5.8,
+          });
+        }
+      }
+
       const boltEvents = [];
+      const playerBoltEvents = [];
       for (let s = 0; s < subSteps; s++) {
         stepOrbitingPlanet(this.planets, subDt);
 
@@ -2074,6 +2183,17 @@ class AeroGameEngine {
           );
           for (let k = 0; k < evs.length; k++) boltEvents.push(evs[k]);
         }
+
+        if (this.playerProjectiles.length > 0) {
+          const pevs = stepPlayerBolts(
+            this.playerProjectiles,
+            this.planets,
+            chaserActive ? this.chaser : null,
+            subDt,
+            this.tuning
+          );
+          for (let k = 0; k < pevs.length; k++) playerBoltEvents.push(pevs[k]);
+        }
       }
 
       // Record trails & slipstream wake nodes for ALL orbiting planets (Vesper, Lyra, Nyx)
@@ -2093,6 +2213,7 @@ class AeroGameEngine {
       this._updateGatePositions(dt);
       this._updateAirMotes(dt);
       this._updatePlaneTrailsAndParticles(dt, latestTel);
+      this._handlePlayerBoltEvents(playerBoltEvents, events);
       this._updateChaserLifecycle(dt, chaserCtrl, boltEvents, events);
 
       if (this.phase === 'playing') {
@@ -2230,7 +2351,76 @@ class AeroGameEngine {
     }
   }
 
+  _handlePlayerBoltEvents(playerBoltEvents, events) {
+    const ch = this.chaser;
+    for (let i = 0; i < playerBoltEvents.length; i++) {
+      const pev = playerBoltEvents[i];
+      if (pev.kind === 'playerBoltPlanet') {
+        for (let k = 0; k < 6; k++) {
+          if (this.particles.length > 280) break;
+          const a = Math.random() * Math.PI * 2;
+          const sp = 0.25 + Math.random() * 0.65;
+          this.particles.push({
+            x: pev.x,
+            y: pev.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            size: 1.5,
+            color: k % 2 === 0 ? '#7EC4B5' : pev.color,
+            life: 0.72,
+            decay: 3.3,
+          });
+        }
+      } else if (pev.kind === 'chaserHit' && ch && ch.alive) {
+        ch.hp = Math.max(0, (ch.hp ?? CHASER_CONFIG.chaserMaxHp) - 1);
+        ch.hitFlash = 0.22;
+        for (let k = 0; k < 10; k++) {
+          if (this.particles.length > 280) break;
+          const a = Math.random() * Math.PI * 2;
+          const sp = 0.35 + Math.random() * 1.05;
+          this.particles.push({
+            x: pev.x,
+            y: pev.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            size: 1.8,
+            color: k % 2 === 0 ? '#FFF3D1' : '#7EC4B5',
+            life: 0.85,
+            decay: 2.8,
+          });
+        }
+
+        if (ch.hp <= 0) {
+          ch.alive = false;
+          ch.respawnTimer = CHASER_CONFIG.respawnDelay;
+          ch.lockCharge = 0;
+          ch.burstRemaining = 0;
+          this.screenShake = 0.65;
+          this.ripples.push({ x: ch.x, y: ch.y, radius: 0.08, amplitude: 1.3 });
+          this._spawnCrashSparks(ch.x, ch.y, '#7EC4B5');
+          this.chaserKills += 1;
+          const bonus = 500 * this.combo;
+          this.score += bonus;
+          this.combo = Math.min(8, this.combo + 1);
+          this.comboTimer = 8.5;
+          if (this.mode === 'arcade') {
+            this.timeLeft = Math.min(90, this.timeLeft + 5.0);
+          }
+          this.addFloatingText(ch.x, ch.y + 0.16, `CHASER DOWN! +${bonus}`, '#7EC4B5');
+          events.push({ kind: 'chaserKill', bonus });
+        } else {
+          this.score += 60;
+          this.addFloatingText(ch.x, ch.y + 0.14, 'HIT!', '#7EC4B5');
+          events.push({ kind: 'chaserDamaged' });
+        }
+      }
+    }
+  }
+
   _updateChaserLifecycle(dt, chaserCtrl, boltEvents, events) {
+    if (this.chaser && this.chaser.hitFlash > 0) {
+      this.chaser.hitFlash = Math.max(0, this.chaser.hitFlash - dt);
+    }
     if (!this.tuning.chaserEnabled) {
       this.projectiles.length = 0;
       if (this.chaser) {
@@ -3147,7 +3337,10 @@ class AeroGameRenderer {
 
     // 7b. Hostile chaser aiming telegraph, interceptor aircraft & gravity-curved tracer bolts
     if (game.tuning.chaserEnabled && game.projectiles && game.projectiles.length > 0) {
-      this._drawProjectiles(ctx, game.projectiles, camera, isLight);
+      this._drawProjectiles(ctx, game.projectiles, camera, isLight, false);
+    }
+    if (game.playerProjectiles && game.playerProjectiles.length > 0) {
+      this._drawProjectiles(ctx, game.playerProjectiles, camera, isLight, true);
     }
     if (game.tuning.chaserEnabled && game.chaser && game.chaser.alive) {
       this._drawChaserPlane(ctx, game.chaser, camera, scale, isLight, game.totalTime);
@@ -3764,7 +3957,7 @@ class AeroGameRenderer {
     drawSide(chaser.rightTrail);
   }
 
-  _drawProjectiles(ctx, bolts, camera, isLight) {
+  _drawProjectiles(ctx, bolts, camera, isLight, isPlayer = false) {
     ctx.save();
     ctx.lineCap = 'round';
     for (let i = 0; i < bolts.length; i++) {
@@ -3777,10 +3970,10 @@ class AeroGameRenderer {
           const t0 = this.worldToScreen(b.trail[k - 1].x, b.trail[k - 1].y, camera);
           const t1 = this.worldToScreen(b.trail[k].x, b.trail[k].y, camera);
           const f = k / b.trail.length;
-          ctx.strokeStyle = isLight
-            ? `rgba(198, 56, 42, ${f * 0.82})`
-            : `rgba(244, 118, 92, ${f * 0.9})`;
-          ctx.lineWidth = 1.2 + f * 2.4;
+          ctx.strokeStyle = isPlayer
+            ? (isLight ? `rgba(30, 128, 108, ${f * 0.88})` : `rgba(126, 212, 194, ${f * 0.94})`)
+            : (isLight ? `rgba(198, 56, 42, ${f * 0.82})` : `rgba(244, 118, 92, ${f * 0.9})`);
+          ctx.lineWidth = (isPlayer ? 1.5 : 1.2) + f * 2.4;
           ctx.beginPath();
           ctx.moveTo(t0.x, t0.y);
           ctx.lineTo(t1.x, t1.y);
@@ -3789,15 +3982,17 @@ class AeroGameRenderer {
       }
 
       // Soft outer glow halo
-      ctx.fillStyle = isLight ? 'rgba(216, 68, 52, 0.32)' : 'rgba(248, 128, 96, 0.38)';
+      ctx.fillStyle = isPlayer
+        ? (isLight ? 'rgba(36, 136, 116, 0.34)' : 'rgba(130, 218, 200, 0.42)')
+        : (isLight ? 'rgba(216, 68, 52, 0.32)' : 'rgba(248, 128, 96, 0.38)');
       ctx.beginPath();
-      ctx.arc(sp.x, sp.y, 6.2, 0, Math.PI * 2);
+      ctx.arc(sp.x, sp.y, isPlayer ? 6.6 : 6.2, 0, Math.PI * 2);
       ctx.fill();
 
       // Hot ivory bolt core
-      ctx.fillStyle = '#FFF7E8';
+      ctx.fillStyle = isPlayer ? '#F4FFF9' : '#FFF7E8';
       ctx.beginPath();
-      ctx.arc(sp.x, sp.y, 2.6, 0, Math.PI * 2);
+      ctx.arc(sp.x, sp.y, isPlayer ? 2.8 : 2.6, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -3851,8 +4046,9 @@ class AeroGameRenderer {
     ctx.fill();
 
     // 3. Aggressive forward-swept / twin-boom predator wing silhouette
-    const hullFill = isLight ? '#3B1A19' : '#25191A';
-    const wingTrim = '#E26D60';
+    const flashed = chaser.hitFlash > 0;
+    const hullFill = flashed ? '#FFF3DE' : (isLight ? '#3B1A19' : '#25191A');
+    const wingTrim = flashed ? '#7EC4B5' : '#E26D60';
 
     ctx.fillStyle = hullFill;
     ctx.strokeStyle = wingTrim;
@@ -3875,12 +4071,27 @@ class AeroGameRenderer {
     ctx.stroke();
 
     // Glowing crimson canopy visor
-    ctx.fillStyle = '#F58B78';
+    ctx.fillStyle = flashed ? '#7EC4B5' : '#F58B78';
     ctx.beginPath();
     ctx.ellipse(sz * 0.28, 0, sz * 0.24, sz * 0.085, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
+
+    // 4. Compact 3-pip HP indicator above chaser once damaged
+    if (typeof chaser.hp === 'number' && chaser.maxHp > 1 && chaser.hp < chaser.maxHp) {
+      ctx.save();
+      const pipW = 6;
+      const gap = 3;
+      const totalW = chaser.maxHp * pipW + (chaser.maxHp - 1) * gap;
+      const sx = sp.x - totalW * 0.5;
+      const sy = sp.y - sz - 10;
+      for (let i = 0; i < chaser.maxHp; i++) {
+        ctx.fillStyle = i < chaser.hp ? '#E26D60' : 'rgba(226, 109, 96, 0.22)';
+        ctx.fillRect(sx + i * (pipW + gap), sy, pipW, 3);
+      }
+      ctx.restore();
+    }
   }
 
   _drawChaserCompass(ctx, chaser, camera, isLight) {
@@ -4165,6 +4376,42 @@ class AeroAudioEngine {
     this.playCrash();
     this.playGate(6);
   }
+
+  playPlayerShot() {
+    if (!this.enabled || !this._init()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(840, now);
+    osc.frequency.exponentialRampToValueAtTime(240, now + 0.07);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.095, now + 0.005);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.08);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.095);
+  }
+
+  playChaserDamaged() {
+    if (!this.enabled || !this._init()) return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(420, now);
+    osc.frequency.exponentialRampToValueAtTime(640, now + 0.09);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(0.11, now + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0005, now + 0.12);
+    osc.connect(g);
+    g.connect(this.master);
+    osc.start(now);
+    osc.stop(now + 0.14);
+  }
 }
 
 // ===== src/game/game-main.js =====
@@ -4214,6 +4461,7 @@ class Aero8App {
       scoreVal: $('val-score'),
       comboVal: $('val-combo'),
       gatesVal: $('val-gates'),
+      killsVal: $('val-kills'),
       timerCol: $('col-timer'),
       timerVal: $('val-timer'),
       btnModeArcade: $('btn-mode-arcade'),
@@ -4398,7 +4646,7 @@ class Aero8App {
 
       // Discrete thrust tap (+5 / -5 on initial key press) while playing
       if (!e.repeat && !this.keys.has(code) && this.game.phase === 'playing' && !justLaunched) {
-        if (code === 'ArrowUp' || code === 'KeyW') {
+        if (code === 'ArrowUp' || code === 'KeyW' || code === 'ShiftLeft' || code === 'ShiftRight') {
           this.pendingThrottleDelta += 5;
           this.throttleHold.up = 0;
         } else if (code === 'ArrowDown' || code === 'KeyS') {
@@ -4407,30 +4655,42 @@ class Aero8App {
         }
       }
 
+      if (justLaunched && code === 'Space') {
+        this._suppressSpaceUntilUp = true;
+      }
+
       this.keys.add(code);
     });
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') this.throttleHold.up = 0;
+      if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        this.throttleHold.up = 0;
+      }
       if (e.code === 'ArrowDown' || e.code === 'KeyS') this.throttleHold.down = 0;
+      if (e.code === 'Space') this._suppressSpaceUntilUp = false;
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
-      this.touchInput = { left: false, right: false, boost: false, brake: false };
+      this.touchInput = { left: false, right: false, boost: false, brake: false, fire: false };
       this.pendingThrottleDelta = 0;
       this.throttleHold = { up: 0, down: 0 };
+      this._suppressSpaceUntilUp = false;
     });
 
     // Touch button hold bindings
     const bindHold = (el, key) => {
+      if (!el) return;
       const on = (e) => {
         e.preventDefault();
         this.touchInput[key] = true;
         if (key === 'brake' && this.game.phase === 'playing') {
           this.pendingThrottleDelta -= 5;
           this.throttleHold.down = 0;
+        } else if (key === 'boost' && this.game.phase === 'playing') {
+          this.pendingThrottleDelta += 5;
+          this.throttleHold.up = 0;
         }
         el.classList.add('pressed');
       };
@@ -4438,6 +4698,7 @@ class Aero8App {
         e.preventDefault();
         this.touchInput[key] = false;
         if (key === 'brake') this.throttleHold.down = 0;
+        if (key === 'boost') this.throttleHold.up = 0;
         el.classList.remove('pressed');
       };
       el.addEventListener('pointerdown', on);
@@ -4450,6 +4711,7 @@ class Aero8App {
     bindHold(this.dom.touchRight, 'right');
     bindHold(this.dom.touchBrake, 'brake');
     bindHold(this.dom.touchBoost, 'boost');
+    bindHold(document.getElementById('touch-fire'), 'fire');
   }
 
   _readControls(dt) {
@@ -4458,7 +4720,12 @@ class Aero8App {
     // Left pitch = CCW (+1), Right pitch = CW (-1)
     const steer = (left ? 1 : 0) - (right ? 1 : 0);
 
-    const holdingUp = this.keys.has('KeyW') || this.keys.has('ArrowUp');
+    const holdingUp =
+      this.keys.has('KeyW') ||
+      this.keys.has('ArrowUp') ||
+      this.keys.has('ShiftLeft') ||
+      this.keys.has('ShiftRight') ||
+      this.touchInput.boost;
     const holdingDown = this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touchInput.brake;
 
     if (holdingUp) {
@@ -4476,13 +4743,17 @@ class Aero8App {
     const throttleDelta = this.pendingThrottleDelta;
     this.pendingThrottleDelta = 0;
 
+    // 5% initial tap + 0.20s hold threshold + 25%/s ramp => 50%->100% or 50%->0% in exact 2.00s
+    const fire = (this.keys.has('Space') && !this._suppressSpaceUntilUp) || Boolean(this.touchInput.fire);
+
     return {
       steer,
       throttleDelta,
-      throttleUp: holdingUp && this.throttleHold.up >= 0.18,
-      throttleDown: holdingDown && this.throttleHold.down >= 0.18,
+      throttleUp: holdingUp && this.throttleHold.up >= 0.20,
+      throttleDown: holdingDown && this.throttleHold.down >= 0.20,
       airbrake: this.keys.has('KeyC') || this.keys.has('KeyB'),
-      boost: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('Space') || this.touchInput.boost,
+      boost: false,
+      fire,
     };
   }
 
@@ -4533,6 +4804,7 @@ class Aero8App {
     d.scoreVal.textContent = String(Math.round(g.score));
     d.comboVal.textContent = `×${g.combo}`;
     d.gatesVal.textContent = String(g.gatesCleared);
+    if (d.killsVal) d.killsVal.textContent = String(g.chaserKills || 0);
 
     if (g.mode === 'arcade') {
       d.timerVal.textContent = `${g.timeLeft.toFixed(1)}s`;
@@ -4561,10 +4833,13 @@ class Aero8App {
     }
 
     const thrustPct = Math.round(pl.throttle * 100);
-    if (d.valThrust) d.valThrust.textContent = `${thrustPct}`;
-    if (d.barThrust) d.barThrust.style.width = `${thrustPct}%`;
+    if (d.valThrust) d.valThrust.textContent = `${thrustPct}%`;
+    if (d.barThrust) {
+      d.barThrust.style.width = `${thrustPct}%`;
+      d.barThrust.classList.toggle('sage', thrustPct < 82);
+    }
 
-    d.barBoost.style.width = `${Math.round(pl.boost * 100)}%`;
+    if (d.barBoost) d.barBoost.style.width = `${Math.round(pl.boost * 100)}%`;
 
     for (let i = 0; i < 3; i++) {
       d.hullPips[i].classList.toggle('lost', g.mode === 'arcade' && i >= pl.hull);
@@ -4599,6 +4874,10 @@ class Aero8App {
         this.audio.playGraze();
       } else if (ev.kind === 'crash') {
         this.audio.playCrash();
+      } else if (ev.kind === 'playerShot') {
+        this.audio.playPlayerShot();
+      } else if (ev.kind === 'chaserDamaged') {
+        this.audio.playChaserDamaged();
       } else if (ev.kind === 'chaserShot') {
         this.audio.playLaserShot();
       } else if (ev.kind === 'hit') {

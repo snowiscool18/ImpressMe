@@ -241,42 +241,38 @@ test('Aircraft executes crisp high-G turns without choking turn rate or stalling
   assert.equal(lastTel.stalled, false, 'Normal cruise turn should stay attached below stall angle');
 });
 
-test('Gravity defaults to 1.5x and 0-100 thrust increments on tap/hold and stays locked on release', () => {
+test('Gravity defaults to 1.5x and thrust defaults to 50%, hitting 0% or 100% in 2.0s of hold and locking on release', () => {
   const game = new AeroGameEngine();
   assert.equal(game.tuning.gravityScale, 1.5, 'Expected default gravityScale to start at 1.5x');
 
   game.reset('playing');
-  const startPct = Math.round(game.plane.throttle * 100);
-  assert.equal(startPct, 75);
+  assert.equal(Math.round(game.plane.throttle * 100), 50, 'Expected default thrust to start at 50%');
 
-  // Single Up tap increases thrust by +5 (applied once across substeps)
-  game.update(0.016, { steer: 0, throttleDelta: 5, throttleUp: false, throttleDown: false, airbrake: false, boost: false });
-  assert.equal(Math.round(game.plane.throttle * 100), 80);
-
-  // Releasing key holds exact thrust indefinitely (no auto-return)
-  for (let i = 0; i < 60; i++) {
-    game.update(0.016, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false });
+  // Holding Down for exactly 2.0s drops 50% -> 0% (25%/s)
+  for (let i = 0; i < 100; i++) {
+    game.update(0.02, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: true, airbrake: false, boost: false, fire: false });
   }
-  assert.equal(Math.round(game.plane.throttle * 100), 80, 'Thrust must remain locked at 80 after releasing Up');
+  assert.equal(Math.round(game.plane.throttle * 100), 0, 'Holding Down for 2.0s from 50% must reach 0%');
+  assert.equal(game.telemetry.thrust.mag, 0, 'At 0% thrust, engine thrust must be strictly 0');
 
-  // Holding Up smoothly ramps to 100 and clamps
-  for (let i = 0; i < 40; i++) {
-    game.update(0.02, { steer: 0, throttleDelta: 0, throttleUp: true, throttleDown: false, airbrake: false, boost: false });
+  // Releasing stays locked at 0%
+  for (let i = 0; i < 30; i++) {
+    game.update(0.016, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false, fire: false });
+  }
+  assert.equal(Math.round(game.plane.throttle * 100), 0);
+
+  // Reset to 50% -> holding Boost/Up for exactly 2.0s ramps 50% -> 100% (25%/s)
+  game.reset('playing');
+  for (let i = 0; i < 100; i++) {
+    game.update(0.02, { steer: 0, throttleDelta: 0, throttleUp: true, throttleDown: false, airbrake: false, boost: false, fire: false });
+  }
+  assert.equal(Math.round(game.plane.throttle * 100), 100, 'Holding Boost/Up for 2.0s from 50% must reach 100%');
+
+  // Releasing stays locked at 100%
+  for (let i = 0; i < 30; i++) {
+    game.update(0.016, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false, fire: false });
   }
   assert.equal(Math.round(game.plane.throttle * 100), 100);
-
-  // Holding Down smoothly reduces all the way to 0 (zero thrust magnitude when not boosting)
-  for (let i = 0; i < 150; i++) {
-    game.update(0.02, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: true, airbrake: false, boost: false });
-  }
-  assert.equal(Math.round(game.plane.throttle * 100), 0);
-  assert.equal(game.telemetry.thrust.mag, 0, 'At 0 thrust without boost, engine thrust must be strictly 0');
-
-  // Releasing at 0 stays at 0
-  for (let i = 0; i < 30; i++) {
-    game.update(0.016, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false });
-  }
-  assert.equal(Math.round(game.plane.throttle * 100), 0);
 });
 
 test('Hostile chaser pursues player, locks on, fires gravity-curved bolts, respects planet cover, and can be wrecked on planets', async () => {
@@ -307,7 +303,7 @@ test('Hostile chaser pursues player, locks on, fires gravity-curved bolts, respe
 
   let fired = false;
   for (let i = 0; i < 45; i++) {
-    const evs = game.update(0.02, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false });
+    const evs = game.update(0.02, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false, fire: false });
     if (evs.some((e) => e.kind === 'chaserShot')) fired = true;
   }
   assert.ok(fired, 'Chaser must lock on and fire bolts when aligned behind player');
@@ -332,8 +328,50 @@ test('Hostile chaser pursues player, locks on, fires gravity-curved bolts, respe
   game.chaser.x = game.planets[0].x;
   game.chaser.y = game.planets[0].y;
   const prevScore = game.score;
-  const killEvs = game.update(0.016, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false });
+  const killEvs = game.update(0.016, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false, fire: false });
   assert.ok(killEvs.some((e) => e.kind === 'chaserKill'), 'Expected chaserKill event on planet impact');
   assert.equal(game.chaser.alive, false);
   assert.ok(game.score >= prevScore + 500, 'Expected bonus score for wrecking the chaser');
+});
+
+test('Pressing Space fires player cannon bolts that damage and shoot down the hostile chaser', () => {
+  const game = new AeroGameEngine();
+  game.reset('playing');
+
+  // Place player directly behind chaser in open space aiming straight at it
+  game.plane.x = -0.6;
+  game.plane.y = 1.45;
+  game.plane.vx = 1.0;
+  game.plane.vy = 0;
+  game.plane.angle = 0;
+
+  game.chaser.x = 0.05;
+  game.chaser.y = 1.45;
+  game.chaser.vx = 1.0;
+  game.chaser.vy = 0;
+  game.chaser.angle = 0;
+
+  let shotCount = 0;
+  let damagedCount = 0;
+  let killed = false;
+
+  for (let i = 0; i < 65; i++) {
+    // Keep planes aligned horizontally for deterministic multi-hit shot verification
+    game.plane.angle = 0;
+    game.chaser.y = game.plane.y;
+    game.chaser.x = game.plane.x + 0.55;
+    const evs = game.update(0.02, { steer: 0, throttleDelta: 0, throttleUp: false, throttleDown: false, airbrake: false, boost: false, fire: true });
+    for (const ev of evs) {
+      if (ev.kind === 'playerShot') shotCount += 1;
+      if (ev.kind === 'chaserDamaged') damagedCount += 1;
+      if (ev.kind === 'chaserKill') killed = true;
+    }
+    if (killed) break;
+  }
+
+  assert.ok(shotCount >= 3, `Expected player cannon to fire >= 3 bolts, got ${shotCount}`);
+  assert.ok(damagedCount >= 2, `Expected >= 2 chaser damage hits before destruction, got ${damagedCount}`);
+  assert.equal(killed, true, 'Expected 3 player cannon hits to shoot down the hostile chaser');
+  assert.equal(game.chaserKills, 1);
+  assert.ok(game.score >= 500);
 });

@@ -49,6 +49,7 @@ class Aero8App {
       scoreVal: $('val-score'),
       comboVal: $('val-combo'),
       gatesVal: $('val-gates'),
+      killsVal: $('val-kills'),
       timerCol: $('col-timer'),
       timerVal: $('val-timer'),
       btnModeArcade: $('btn-mode-arcade'),
@@ -233,7 +234,7 @@ class Aero8App {
 
       // Discrete thrust tap (+5 / -5 on initial key press) while playing
       if (!e.repeat && !this.keys.has(code) && this.game.phase === 'playing' && !justLaunched) {
-        if (code === 'ArrowUp' || code === 'KeyW') {
+        if (code === 'ArrowUp' || code === 'KeyW' || code === 'ShiftLeft' || code === 'ShiftRight') {
           this.pendingThrottleDelta += 5;
           this.throttleHold.up = 0;
         } else if (code === 'ArrowDown' || code === 'KeyS') {
@@ -242,30 +243,42 @@ class Aero8App {
         }
       }
 
+      if (justLaunched && code === 'Space') {
+        this._suppressSpaceUntilUp = true;
+      }
+
       this.keys.add(code);
     });
 
     window.addEventListener('keyup', (e) => {
       this.keys.delete(e.code);
-      if (e.code === 'ArrowUp' || e.code === 'KeyW') this.throttleHold.up = 0;
+      if (e.code === 'ArrowUp' || e.code === 'KeyW' || e.code === 'ShiftLeft' || e.code === 'ShiftRight') {
+        this.throttleHold.up = 0;
+      }
       if (e.code === 'ArrowDown' || e.code === 'KeyS') this.throttleHold.down = 0;
+      if (e.code === 'Space') this._suppressSpaceUntilUp = false;
     });
 
     window.addEventListener('blur', () => {
       this.keys.clear();
-      this.touchInput = { left: false, right: false, boost: false, brake: false };
+      this.touchInput = { left: false, right: false, boost: false, brake: false, fire: false };
       this.pendingThrottleDelta = 0;
       this.throttleHold = { up: 0, down: 0 };
+      this._suppressSpaceUntilUp = false;
     });
 
     // Touch button hold bindings
     const bindHold = (el, key) => {
+      if (!el) return;
       const on = (e) => {
         e.preventDefault();
         this.touchInput[key] = true;
         if (key === 'brake' && this.game.phase === 'playing') {
           this.pendingThrottleDelta -= 5;
           this.throttleHold.down = 0;
+        } else if (key === 'boost' && this.game.phase === 'playing') {
+          this.pendingThrottleDelta += 5;
+          this.throttleHold.up = 0;
         }
         el.classList.add('pressed');
       };
@@ -273,6 +286,7 @@ class Aero8App {
         e.preventDefault();
         this.touchInput[key] = false;
         if (key === 'brake') this.throttleHold.down = 0;
+        if (key === 'boost') this.throttleHold.up = 0;
         el.classList.remove('pressed');
       };
       el.addEventListener('pointerdown', on);
@@ -285,6 +299,7 @@ class Aero8App {
     bindHold(this.dom.touchRight, 'right');
     bindHold(this.dom.touchBrake, 'brake');
     bindHold(this.dom.touchBoost, 'boost');
+    bindHold(document.getElementById('touch-fire'), 'fire');
   }
 
   _readControls(dt) {
@@ -293,7 +308,12 @@ class Aero8App {
     // Left pitch = CCW (+1), Right pitch = CW (-1)
     const steer = (left ? 1 : 0) - (right ? 1 : 0);
 
-    const holdingUp = this.keys.has('KeyW') || this.keys.has('ArrowUp');
+    const holdingUp =
+      this.keys.has('KeyW') ||
+      this.keys.has('ArrowUp') ||
+      this.keys.has('ShiftLeft') ||
+      this.keys.has('ShiftRight') ||
+      this.touchInput.boost;
     const holdingDown = this.keys.has('KeyS') || this.keys.has('ArrowDown') || this.touchInput.brake;
 
     if (holdingUp) {
@@ -311,13 +331,17 @@ class Aero8App {
     const throttleDelta = this.pendingThrottleDelta;
     this.pendingThrottleDelta = 0;
 
+    // 5% initial tap + 0.20s hold threshold + 25%/s ramp => 50%->100% or 50%->0% in exact 2.00s
+    const fire = (this.keys.has('Space') && !this._suppressSpaceUntilUp) || Boolean(this.touchInput.fire);
+
     return {
       steer,
       throttleDelta,
-      throttleUp: holdingUp && this.throttleHold.up >= 0.18,
-      throttleDown: holdingDown && this.throttleHold.down >= 0.18,
+      throttleUp: holdingUp && this.throttleHold.up >= 0.20,
+      throttleDown: holdingDown && this.throttleHold.down >= 0.20,
       airbrake: this.keys.has('KeyC') || this.keys.has('KeyB'),
-      boost: this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.keys.has('Space') || this.touchInput.boost,
+      boost: false,
+      fire,
     };
   }
 
@@ -368,6 +392,7 @@ class Aero8App {
     d.scoreVal.textContent = String(Math.round(g.score));
     d.comboVal.textContent = `×${g.combo}`;
     d.gatesVal.textContent = String(g.gatesCleared);
+    if (d.killsVal) d.killsVal.textContent = String(g.chaserKills || 0);
 
     if (g.mode === 'arcade') {
       d.timerVal.textContent = `${g.timeLeft.toFixed(1)}s`;
@@ -396,10 +421,13 @@ class Aero8App {
     }
 
     const thrustPct = Math.round(pl.throttle * 100);
-    if (d.valThrust) d.valThrust.textContent = `${thrustPct}`;
-    if (d.barThrust) d.barThrust.style.width = `${thrustPct}%`;
+    if (d.valThrust) d.valThrust.textContent = `${thrustPct}%`;
+    if (d.barThrust) {
+      d.barThrust.style.width = `${thrustPct}%`;
+      d.barThrust.classList.toggle('sage', thrustPct < 82);
+    }
 
-    d.barBoost.style.width = `${Math.round(pl.boost * 100)}%`;
+    if (d.barBoost) d.barBoost.style.width = `${Math.round(pl.boost * 100)}%`;
 
     for (let i = 0; i < 3; i++) {
       d.hullPips[i].classList.toggle('lost', g.mode === 'arcade' && i >= pl.hull);
@@ -434,6 +462,10 @@ class Aero8App {
         this.audio.playGraze();
       } else if (ev.kind === 'crash') {
         this.audio.playCrash();
+      } else if (ev.kind === 'playerShot') {
+        this.audio.playPlayerShot();
+      } else if (ev.kind === 'chaserDamaged') {
+        this.audio.playChaserDamaged();
       } else if (ev.kind === 'chaserShot') {
         this.audio.playLaserShot();
       } else if (ev.kind === 'hit') {

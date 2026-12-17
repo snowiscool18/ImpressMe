@@ -90,7 +90,10 @@ export class AeroGameRenderer {
 
     // 7b. Hostile chaser aiming telegraph, interceptor aircraft & gravity-curved tracer bolts
     if (game.tuning.chaserEnabled && game.projectiles && game.projectiles.length > 0) {
-      this._drawProjectiles(ctx, game.projectiles, camera, isLight);
+      this._drawProjectiles(ctx, game.projectiles, camera, isLight, false);
+    }
+    if (game.playerProjectiles && game.playerProjectiles.length > 0) {
+      this._drawProjectiles(ctx, game.playerProjectiles, camera, isLight, true);
     }
     if (game.tuning.chaserEnabled && game.chaser && game.chaser.alive) {
       this._drawChaserPlane(ctx, game.chaser, camera, scale, isLight, game.totalTime);
@@ -707,7 +710,7 @@ export class AeroGameRenderer {
     drawSide(chaser.rightTrail);
   }
 
-  _drawProjectiles(ctx, bolts, camera, isLight) {
+  _drawProjectiles(ctx, bolts, camera, isLight, isPlayer = false) {
     ctx.save();
     ctx.lineCap = 'round';
     for (let i = 0; i < bolts.length; i++) {
@@ -720,10 +723,10 @@ export class AeroGameRenderer {
           const t0 = this.worldToScreen(b.trail[k - 1].x, b.trail[k - 1].y, camera);
           const t1 = this.worldToScreen(b.trail[k].x, b.trail[k].y, camera);
           const f = k / b.trail.length;
-          ctx.strokeStyle = isLight
-            ? `rgba(198, 56, 42, ${f * 0.82})`
-            : `rgba(244, 118, 92, ${f * 0.9})`;
-          ctx.lineWidth = 1.2 + f * 2.4;
+          ctx.strokeStyle = isPlayer
+            ? (isLight ? `rgba(30, 128, 108, ${f * 0.88})` : `rgba(126, 212, 194, ${f * 0.94})`)
+            : (isLight ? `rgba(198, 56, 42, ${f * 0.82})` : `rgba(244, 118, 92, ${f * 0.9})`);
+          ctx.lineWidth = (isPlayer ? 1.5 : 1.2) + f * 2.4;
           ctx.beginPath();
           ctx.moveTo(t0.x, t0.y);
           ctx.lineTo(t1.x, t1.y);
@@ -732,15 +735,17 @@ export class AeroGameRenderer {
       }
 
       // Soft outer glow halo
-      ctx.fillStyle = isLight ? 'rgba(216, 68, 52, 0.32)' : 'rgba(248, 128, 96, 0.38)';
+      ctx.fillStyle = isPlayer
+        ? (isLight ? 'rgba(36, 136, 116, 0.34)' : 'rgba(130, 218, 200, 0.42)')
+        : (isLight ? 'rgba(216, 68, 52, 0.32)' : 'rgba(248, 128, 96, 0.38)');
       ctx.beginPath();
-      ctx.arc(sp.x, sp.y, 6.2, 0, Math.PI * 2);
+      ctx.arc(sp.x, sp.y, isPlayer ? 6.6 : 6.2, 0, Math.PI * 2);
       ctx.fill();
 
       // Hot ivory bolt core
-      ctx.fillStyle = '#FFF7E8';
+      ctx.fillStyle = isPlayer ? '#F4FFF9' : '#FFF7E8';
       ctx.beginPath();
-      ctx.arc(sp.x, sp.y, 2.6, 0, Math.PI * 2);
+      ctx.arc(sp.x, sp.y, isPlayer ? 2.8 : 2.6, 0, Math.PI * 2);
       ctx.fill();
     }
     ctx.restore();
@@ -794,8 +799,9 @@ export class AeroGameRenderer {
     ctx.fill();
 
     // 3. Aggressive forward-swept / twin-boom predator wing silhouette
-    const hullFill = isLight ? '#3B1A19' : '#25191A';
-    const wingTrim = '#E26D60';
+    const flashed = chaser.hitFlash > 0;
+    const hullFill = flashed ? '#FFF3DE' : (isLight ? '#3B1A19' : '#25191A');
+    const wingTrim = flashed ? '#7EC4B5' : '#E26D60';
 
     ctx.fillStyle = hullFill;
     ctx.strokeStyle = wingTrim;
@@ -818,12 +824,27 @@ export class AeroGameRenderer {
     ctx.stroke();
 
     // Glowing crimson canopy visor
-    ctx.fillStyle = '#F58B78';
+    ctx.fillStyle = flashed ? '#7EC4B5' : '#F58B78';
     ctx.beginPath();
     ctx.ellipse(sz * 0.28, 0, sz * 0.24, sz * 0.085, 0, 0, Math.PI * 2);
     ctx.fill();
 
     ctx.restore();
+
+    // 4. Compact 3-pip HP indicator above chaser once damaged
+    if (typeof chaser.hp === 'number' && chaser.maxHp > 1 && chaser.hp < chaser.maxHp) {
+      ctx.save();
+      const pipW = 6;
+      const gap = 3;
+      const totalW = chaser.maxHp * pipW + (chaser.maxHp - 1) * gap;
+      const sx = sp.x - totalW * 0.5;
+      const sy = sp.y - sz - 10;
+      for (let i = 0; i < chaser.maxHp; i++) {
+        ctx.fillStyle = i < chaser.hp ? '#E26D60' : 'rgba(226, 109, 96, 0.22)';
+        ctx.fillRect(sx + i * (pipW + gap), sy, pipW, 3);
+      }
+      ctx.restore();
+    }
   }
 
   _drawChaserCompass(ctx, chaser, camera, isLight) {

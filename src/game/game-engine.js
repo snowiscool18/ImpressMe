@@ -11,7 +11,9 @@ import {
   createChaserPlane,
   computeChaserControls,
   spawnChaserBolt,
+  spawnPlayerBolt,
   stepChaserBolts,
+  stepPlayerBolts,
 } from './chaser-ai.js';
 
 function createInitialPlane() {
@@ -22,9 +24,10 @@ function createInitialPlane() {
     vy: 0.42,
     angle: Math.atan2(0.42, 1.18),
     omega: 0,
-    throttlePct: 75,
-    throttle: 0.75,
+    throttlePct: 50,
+    throttle: 0.50,
     boost: 1.0,
+    fireCooldown: 0,
     elevatorDeflect: 0,
     airbrakeDeploy: 0,
     flightTime: 0,
@@ -86,6 +89,7 @@ export class AeroGameEngine {
     this.plane = createInitialPlane();
     this.chaser = createChaserPlane(this.plane);
     this.projectiles = [];
+    this.playerProjectiles = [];
     this.chaserKills = 0;
     this.dodgeToastCooldown = 0;
     this.phase = nextPhase;
@@ -261,7 +265,29 @@ export class AeroGameEngine {
         this.chaser.hasLineOfSight = chaserCtrl.clearLOS;
       }
 
+      // Player nose cannon firing on Space while playing
+      this.plane.fireCooldown = Math.max(0, (this.plane.fireCooldown || 0) - dt);
+      if (this.phase === 'playing' && effectiveControls.fire && this.plane.fireCooldown <= 0) {
+        const pBolt = spawnPlayerBolt(this.plane);
+        this.playerProjectiles.push(pBolt);
+        this.plane.fireCooldown = CHASER_CONFIG.playerFireInterval;
+        events.push({ kind: 'playerShot' });
+        if (this.particles.length < 280) {
+          this.particles.push({
+            x: pBolt.x,
+            y: pBolt.y,
+            vx: this.plane.vx + Math.cos(this.plane.angle) * 0.7,
+            vy: this.plane.vy + Math.sin(this.plane.angle) * 0.7,
+            size: 3.0,
+            color: '#C7F2E8',
+            life: 0.42,
+            decay: 5.8,
+          });
+        }
+      }
+
       const boltEvents = [];
+      const playerBoltEvents = [];
       for (let s = 0; s < subSteps; s++) {
         stepOrbitingPlanet(this.planets, subDt);
 
@@ -287,6 +313,17 @@ export class AeroGameEngine {
           );
           for (let k = 0; k < evs.length; k++) boltEvents.push(evs[k]);
         }
+
+        if (this.playerProjectiles.length > 0) {
+          const pevs = stepPlayerBolts(
+            this.playerProjectiles,
+            this.planets,
+            chaserActive ? this.chaser : null,
+            subDt,
+            this.tuning
+          );
+          for (let k = 0; k < pevs.length; k++) playerBoltEvents.push(pevs[k]);
+        }
       }
 
       // Record trails & slipstream wake nodes for ALL orbiting planets (Vesper, Lyra, Nyx)
@@ -306,6 +343,7 @@ export class AeroGameEngine {
       this._updateGatePositions(dt);
       this._updateAirMotes(dt);
       this._updatePlaneTrailsAndParticles(dt, latestTel);
+      this._handlePlayerBoltEvents(playerBoltEvents, events);
       this._updateChaserLifecycle(dt, chaserCtrl, boltEvents, events);
 
       if (this.phase === 'playing') {
@@ -443,7 +481,76 @@ export class AeroGameEngine {
     }
   }
 
+  _handlePlayerBoltEvents(playerBoltEvents, events) {
+    const ch = this.chaser;
+    for (let i = 0; i < playerBoltEvents.length; i++) {
+      const pev = playerBoltEvents[i];
+      if (pev.kind === 'playerBoltPlanet') {
+        for (let k = 0; k < 6; k++) {
+          if (this.particles.length > 280) break;
+          const a = Math.random() * Math.PI * 2;
+          const sp = 0.25 + Math.random() * 0.65;
+          this.particles.push({
+            x: pev.x,
+            y: pev.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            size: 1.5,
+            color: k % 2 === 0 ? '#7EC4B5' : pev.color,
+            life: 0.72,
+            decay: 3.3,
+          });
+        }
+      } else if (pev.kind === 'chaserHit' && ch && ch.alive) {
+        ch.hp = Math.max(0, (ch.hp ?? CHASER_CONFIG.chaserMaxHp) - 1);
+        ch.hitFlash = 0.22;
+        for (let k = 0; k < 10; k++) {
+          if (this.particles.length > 280) break;
+          const a = Math.random() * Math.PI * 2;
+          const sp = 0.35 + Math.random() * 1.05;
+          this.particles.push({
+            x: pev.x,
+            y: pev.y,
+            vx: Math.cos(a) * sp,
+            vy: Math.sin(a) * sp,
+            size: 1.8,
+            color: k % 2 === 0 ? '#FFF3D1' : '#7EC4B5',
+            life: 0.85,
+            decay: 2.8,
+          });
+        }
+
+        if (ch.hp <= 0) {
+          ch.alive = false;
+          ch.respawnTimer = CHASER_CONFIG.respawnDelay;
+          ch.lockCharge = 0;
+          ch.burstRemaining = 0;
+          this.screenShake = 0.65;
+          this.ripples.push({ x: ch.x, y: ch.y, radius: 0.08, amplitude: 1.3 });
+          this._spawnCrashSparks(ch.x, ch.y, '#7EC4B5');
+          this.chaserKills += 1;
+          const bonus = 500 * this.combo;
+          this.score += bonus;
+          this.combo = Math.min(8, this.combo + 1);
+          this.comboTimer = 8.5;
+          if (this.mode === 'arcade') {
+            this.timeLeft = Math.min(90, this.timeLeft + 5.0);
+          }
+          this.addFloatingText(ch.x, ch.y + 0.16, `CHASER DOWN! +${bonus}`, '#7EC4B5');
+          events.push({ kind: 'chaserKill', bonus });
+        } else {
+          this.score += 60;
+          this.addFloatingText(ch.x, ch.y + 0.14, 'HIT!', '#7EC4B5');
+          events.push({ kind: 'chaserDamaged' });
+        }
+      }
+    }
+  }
+
   _updateChaserLifecycle(dt, chaserCtrl, boltEvents, events) {
+    if (this.chaser && this.chaser.hitFlash > 0) {
+      this.chaser.hitFlash = Math.max(0, this.chaser.hitFlash - dt);
+    }
     if (!this.tuning.chaserEnabled) {
       this.projectiles.length = 0;
       if (this.chaser) {

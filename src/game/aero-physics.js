@@ -255,9 +255,8 @@ export function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
   const dragX = -ux * dragMag;
   const dragY = -uy * dragMag;
 
-  const boostActive = controls.boost && plane.boost > 0.02 ? 1 : 0;
-  const thrustMag =
-    AERO_CONFIG.cruiseThrust * plane.throttle + AERO_CONFIG.boostThrust * boostActive;
+  const boostActive = plane.throttle >= 0.82 ? 1 : 0;
+  const thrustMag = AERO_CONFIG.cruiseThrust * plane.throttle;
   const thrustX = cosT * thrustMag;
   const thrustY = sinT * thrustMag;
 
@@ -275,7 +274,7 @@ export function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
   const weathercockTorque = -AERO_CONFIG.weathercockK * air.rho * airspeed * airspeed * Math.sin(alpha);
   const controlAuthority =
     AERO_CONFIG.elevatorK * air.rho * airspeed * airspeed +
-    AERO_CONFIG.propwashK * (0.45 + plane.throttle + boostActive * 0.9);
+    AERO_CONFIG.propwashK * (0.45 + plane.throttle * 1.35);
   const elevatorTorque = controls.steer * controlAuthority;
   const dampCoeff = AERO_CONFIG.angularDamp * (air.rho * airspeed + 0.55);
   const dampingTorque = -dampCoeff * (alphaRate + 0.16 * plane.omega);
@@ -318,30 +317,26 @@ export function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
  */
 export function stepPlane(plane, planets, controls, dt, tuning = {}) {
   // Persistent 0..100 throttle lever:
+  //  - Starts at 50%
   //  - Discrete taps (`throttleDelta`) step immediately
-  //  - Holding Up/Down ramps smoothly at 45/sec across 0..100
+  //  - Holding Up/Boost or Down ramps smoothly at 25/sec (50% -> 100% or 50% -> 0% in exactly 2.0s)
   //  - Releasing holds the exact thrust setting indefinitely (no auto-return)
-  let pct = typeof plane.throttlePct === 'number' ? plane.throttlePct : (plane.throttle ?? 0.75) * 100;
+  let pct = typeof plane.throttlePct === 'number' ? plane.throttlePct : (plane.throttle ?? 0.5) * 100;
   if (controls.throttleDelta) {
     pct += controls.throttleDelta;
   }
-  if (controls.throttleUp) {
-    pct += dt * 45;
-  } else if (controls.throttleDown) {
-    pct -= dt * 45;
+  const rampingUp = Boolean(controls.throttleUp || controls.boost);
+  const rampingDown = Boolean(controls.throttleDown);
+  if (rampingUp && !rampingDown) {
+    pct += dt * 25;
+  } else if (rampingDown && !rampingUp) {
+    pct -= dt * 25;
   }
   pct = Math.max(0, Math.min(100, pct));
   plane.throttlePct = pct;
   plane.throttle = Math.round(pct) / 100;
 
-  const boosting = controls.boost && plane.boost > 0.02;
-  if (boosting) {
-    plane.boost = Math.max(0, plane.boost - dt * 0.42);
-  } else {
-    plane.boost = Math.min(1, plane.boost + dt * 0.14);
-  }
-
-  const airbrakeActive = Boolean(controls.airbrake || (controls.throttleDown && plane.throttle <= 0.001));
+  const airbrakeActive = Boolean(controls.airbrake || (rampingDown && plane.throttle <= 0.001));
   plane.elevatorDeflect += (controls.steer - plane.elevatorDeflect) * Math.min(1, dt * 16);
   plane.airbrakeDeploy += ((airbrakeActive ? 1 : 0) - plane.airbrakeDeploy) * Math.min(1, dt * 14);
   plane.flightTime += dt;
@@ -412,6 +407,7 @@ export function predictFlightPath(plane, planets, controls, tuning = {}, steps =
     throttleDelta: 0,
     throttleUp: false,
     throttleDown: false,
+    boost: false,
   };
 
   const pts = [{ x: simPlane.x, y: simPlane.y }];

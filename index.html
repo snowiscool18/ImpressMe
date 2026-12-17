@@ -29,6 +29,10 @@
         <span class="stat-label">Gates</span>
         <span id="val-gates" class="stat-value font-mono-num sage">0</span>
       </div>
+      <div class="stat-col">
+        <span class="stat-label">Kills</span>
+        <span id="val-kills" class="stat-value font-mono-num" style="color:var(--a8-danger)">0</span>
+      </div>
       <div id="col-timer" class="stat-col">
         <span class="stat-label">Clock</span>
         <span id="val-timer" class="stat-value font-mono-num">60.0s</span>
@@ -37,7 +41,7 @@
 
     <div class="center-bar hud-surface">
       <h1 class="brand-wordmark font-serif-title">Aero-8</h1>
-      <span id="app-version-tag" class="version-tag" title="Version 2.3.0">v2.3.0</span>
+      <span id="app-version-tag" class="version-tag" title="Version 2.4.0">v2.4.0</span>
       <div class="mode-pills" role="group" aria-label="Flight Mode">
         <button id="btn-mode-arcade" class="pill-btn active" type="button">Arcade Run</button>
         <button id="btn-mode-free" class="pill-btn" type="button">Free Flight</button>
@@ -113,8 +117,8 @@
       </p>
       <div class="key-grid">
         <div class="key-item"><kbd>A</kbd><kbd>D</kbd> / <kbd>←</kbd><kbd>→</kbd> <span>Pitch Wing</span></div>
-        <div class="key-item"><kbd>W</kbd><kbd>S</kbd> / <kbd>↑</kbd><kbd>↓</kbd> <span>Thrust (0–100)</span></div>
-        <div class="key-item"><kbd>Shift</kbd> / <kbd>Space</kbd> <span>Afterburner</span></div>
+        <div class="key-item"><kbd>↑</kbd><kbd>Shift</kbd> / <kbd>↓</kbd> <span>Thrust (0–100%)</span></div>
+        <div class="key-item"><kbd>Space</kbd> <span>Fire Cannon</span></div>
         <div class="key-item"><kbd>V</kbd> <span>Force Vectors</span></div>
       </div>
       <div class="hero-actions">
@@ -157,7 +161,8 @@
     </div>
     <div class="touch-group">
       <button id="touch-brake" class="touch-btn hud-surface" type="button">THRUST −</button>
-      <button id="touch-boost" class="touch-btn hud-surface" type="button">BOOST</button>
+      <button id="touch-boost" class="touch-btn hud-surface" type="button">BOOST +</button>
+      <button id="touch-fire" class="touch-btn hud-surface" type="button">FIRE</button>
     </div>
   </div>
 
@@ -182,12 +187,8 @@
       <span id="val-rho" class="gauge-val font-mono-num">1.00 ρ</span>
     </div>
     <div class="gauge-cell">
-      <span class="stat-label">Thrust <span id="val-thrust" class="font-mono-num" style="color:var(--a8-ink);margin-left:3px">75</span></span>
-      <div class="bar-track"><div id="bar-thrust" class="bar-fill sage" style="width:75%"></div></div>
-    </div>
-    <div class="gauge-cell">
-      <span class="stat-label">Afterburner</span>
-      <div class="bar-track"><div id="bar-boost" class="bar-fill"></div></div>
+      <span class="stat-label">Thrust <span id="val-thrust" class="font-mono-num" style="color:var(--a8-ink);margin-left:3px">50%</span></span>
+      <div class="bar-track" style="width:92px"><div id="bar-thrust" class="bar-fill sage" style="width:50%"></div></div>
     </div>
     <div class="gauge-cell">
       <span class="stat-label">Hull</span>

@@ -2,7 +2,10 @@ import { wrapAngle, computePlaneGravity } from './aero-physics.js';
 
 export const CHASER_CONFIG = Object.freeze({
   boltSpeed: 3.15,
+  playerBoltSpeed: 3.65,
+  playerFireInterval: 0.16,
   boltGravityFactor: 0.55,
+  playerBoltGravityFactor: 0.45,
   boltMaxLife: 2.1,
   burstCount: 3,
   burstGap: 0.17,
@@ -13,9 +16,11 @@ export const CHASER_CONFIG = Object.freeze({
   maxAimAngleRad: (18 * Math.PI) / 180,
   respawnDelay: 4.5,
   hitRadius: 0.088,
+  chaserHitRadius: 0.135,
   dodgeRadius: 0.21,
-  minThrottlePct: 62,
-  maxThrottlePct: 90,
+  chaserMaxHp: 3,
+  minThrottlePct: 44,
+  maxThrottlePct: 68,
 });
 
 /**
@@ -43,8 +48,8 @@ export function createChaserPlane(targetPlane = null) {
     vy: Math.sin(initAngle) * 1.15,
     angle: initAngle,
     omega: 0,
-    throttlePct: 80,
-    throttle: 0.80,
+    throttlePct: 56,
+    throttle: 0.56,
     boost: 0.75,
     elevatorDeflect: 0,
     airbrakeDeploy: 0,
@@ -55,6 +60,9 @@ export function createChaserPlane(targetPlane = null) {
     leftTrail: [],
     rightTrail: [],
     alive: true,
+    hp: CHASER_CONFIG.chaserMaxHp,
+    maxHp: CHASER_CONFIG.chaserMaxHp,
+    hitFlash: 0,
     respawnTimer: 0,
     graceTimer: 2.2,
     fireCooldown: 1.1,
@@ -162,11 +170,11 @@ export function computeChaserControls(chaser, target, planets) {
     ? CHASER_CONFIG.maxThrottlePct
     : dist < 0.72
       ? CHASER_CONFIG.minThrottlePct
-      : 78;
+      : 56;
   const curPct = typeof chaser.throttlePct === 'number' ? chaser.throttlePct : chaser.throttle * 100;
   const throttleUp = curPct < targetPct - 2;
   const throttleDown = curPct > targetPct + 2;
-  const boost = dist > 2.3 && Math.abs(steerErr) < 0.35 && chaser.boost > 0.5;
+  const boost = false;
 
   const inLockEnvelope =
     clearLOS &&
@@ -211,6 +219,27 @@ export function spawnChaserBolt(chaser) {
     trail: [{ x: bx, y: by }],
     nearMissAwarded: false,
     minDistToPlayer: Infinity,
+    owner: 'chaser',
+  };
+}
+
+/**
+ * Spawn a glowing teal-ivory cannon bolt from the player's nose when pressing Space.
+ */
+export function spawnPlayerBolt(plane) {
+  const cos = Math.cos(plane.angle);
+  const sin = Math.sin(plane.angle);
+  const bx = plane.x + cos * 0.082;
+  const by = plane.y + sin * 0.082;
+  return {
+    x: bx,
+    y: by,
+    vx: cos * CHASER_CONFIG.playerBoltSpeed + plane.vx * 0.35,
+    vy: sin * CHASER_CONFIG.playerBoltSpeed + plane.vy * 0.35,
+    life: 1.9,
+    maxLife: 1.9,
+    trail: [{ x: bx, y: by }],
+    owner: 'player',
   };
 }
 
@@ -274,6 +303,65 @@ export function stepChaserBolts(bolts, planets, player, dt, tuning = {}) {
       } else if (!b.nearMissAwarded && b.minDistToPlayer < CHASER_CONFIG.dodgeRadius && dist > b.minDistToPlayer + 0.03) {
         b.nearMissAwarded = true;
         events.push({ kind: 'closeDodge', x: player.x, y: player.y });
+      }
+    }
+  }
+
+  return events;
+}
+
+/**
+ * Advance player cannon bolts under real 5-planet gravity, checking for
+ * planet crust impacts and direct hits on the hostile chaser interceptor.
+ */
+export function stepPlayerBolts(bolts, planets, chaser, dt, tuning = {}) {
+  const events = [];
+  const gScale = (tuning.gravityScale ?? 1.5) * CHASER_CONFIG.playerBoltGravityFactor;
+
+  for (let i = bolts.length - 1; i >= 0; i--) {
+    const b = bolts[i];
+    b.life -= dt;
+    if (b.life <= 0) {
+      bolts.splice(i, 1);
+      continue;
+    }
+
+    const g = computePlaneGravity(b.x, b.y, planets, gScale);
+    b.vx += g.gx * dt;
+    b.vy += g.gy * dt;
+    b.x += b.vx * dt;
+    b.y += b.vy * dt;
+
+    b.trail.push({ x: b.x, y: b.y });
+    if (b.trail.length > 9) b.trail.shift();
+
+    if (Math.hypot(b.x, b.y) > 5.2) {
+      bolts.splice(i, 1);
+      continue;
+    }
+
+    // Check planet impact
+    let hitPlanet = null;
+    for (let p = 0; p < planets.length; p++) {
+      const pl = planets[p];
+      if (Math.hypot(b.x - pl.x, b.y - pl.y) < pl.radius + 0.015) {
+        hitPlanet = pl;
+        break;
+      }
+    }
+    if (hitPlanet) {
+      events.push({ kind: 'playerBoltPlanet', x: b.x, y: b.y, color: hitPlanet.atmoColor });
+      bolts.splice(i, 1);
+      continue;
+    }
+
+    // Check direct hit against the hostile chaser interceptor
+    if (chaser && chaser.alive) {
+      const dist = Math.hypot(b.x - chaser.x, b.y - chaser.y);
+      if (dist < CHASER_CONFIG.chaserHitRadius) {
+        events.push({ kind: 'chaserHit', x: b.x, y: b.y });
+        bolts.splice(i, 1);
+        continue;
       }
     }
   }

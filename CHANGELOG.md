@@ -4,6 +4,18 @@ All notable changes to **ImpressMe / APHELION / AERO-8** are documented in this 
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [2.4.0] - 2026-12-17
+
+### Changed
+- **50% Default Thrust & 2-Second Ramps**:
+  - Aircraft now starts at **`50%`** thrust (calibrated with `cruiseThrust = 2.40` so `50%` cruises briskly in `1.5×` gravity and `82%–100%` lights the afterburner cone).
+  - Holding **`↓` / `S`** ramps thrust from `50%` down to `0%` in **2.0 seconds** (`25%/s`); holding **`Shift` / `↑` / `W`** (Boost) ramps thrust from `50%` up to `100%` in **2.0 seconds** (`25%/s`), and releasing locks thrust right where you left it.
+
+### Added
+- **Shoot Back with `Space`**:
+  - Pressing or holding **`Space`** (or mobile **`FIRE`**) fires rapid teal-ivory nose cannon bolts that curve under 5-planet gravity and shatter against planet crusts.
+  - The hostile chaser now has **3 HP** (with hit-flash and a compact 3-pip HP bar when damaged); shooting it down awards **`CHASER DOWN! +500`**, `+5s` clock bonus in Arcade Run, increments the new **`Kills`** counter in the top HUD, and spawns a fresh interceptor after `4.5s`.
+
 ## [2.3.0] - 2026-12-17
 
 ### Added
