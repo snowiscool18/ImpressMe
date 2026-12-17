@@ -196,3 +196,47 @@ test('AeroGameEngine awards score, combo, and time bonus upon flying through act
   assert.equal(game.combo, 2);
   assert.ok(game.score > 100);
 });
+
+test('Aircraft executes crisp high-G turns without choking turn rate or stalling under normal cruise/boost steer', () => {
+  const planets = createPlanetSystem();
+  const plane = {
+    x: 0,
+    y: 0,
+    vx: 1.43,
+    vy: 0,
+    angle: 0,
+    omega: 0,
+    throttle: 0.78,
+    boost: 1,
+    elevatorDeflect: 0,
+    airbrakeDeploy: 0,
+    flightTime: 0,
+  };
+
+  let totalTurn = 0;
+  let prevHdg = 0;
+  let t90 = null;
+  let lastTel = null;
+
+  for (let i = 1; i <= 180; i++) {
+    lastTel = stepPlane(plane, planets, { steer: 1, throttleUp: false, airbrake: false, boost: false }, 0.01, {
+      airDensity: 1.0,
+      gravityScale: 0,
+    });
+    const hdg = Math.atan2(plane.vy, plane.vx);
+    let dH = hdg - prevHdg;
+    while (dH > Math.PI) dH -= Math.PI * 2;
+    while (dH < -Math.PI) dH += Math.PI * 2;
+    totalTurn += dH;
+    prevHdg = hdg;
+    if (t90 === null && totalTurn >= Math.PI / 2) t90 = i * 0.01;
+  }
+
+  const v = Math.hypot(plane.vx, plane.vy);
+  const turnRate = (lastTel.lift.mag + lastTel.thrust.mag * Math.sin(Math.abs(lastTel.alpha))) / Math.max(0.01, v);
+  const turnRadius = v / Math.max(0.01, turnRate);
+
+  assert.ok(t90 !== null && t90 < 0.85, `Expected 90-deg turn in < 0.85s, got ${t90}`);
+  assert.ok(turnRadius < 0.55, `Expected tight aerobatic turn radius < 0.55, got ${turnRadius}`);
+  assert.equal(lastTel.stalled, false, 'Normal cruise turn should stay attached below stall angle');
+});

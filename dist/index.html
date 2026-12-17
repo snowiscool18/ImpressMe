@@ -772,7 +772,7 @@ kbd {
 
     <div class="center-bar hud-surface">
       <h1 class="brand-wordmark font-serif-title">Aero-8</h1>
-      <span id="app-version-tag" class="version-tag" title="Version 2.1.1">v2.1.1</span>
+      <span id="app-version-tag" class="version-tag" title="Version 2.1.2">v2.1.2</span>
       <div class="mode-pills" role="group" aria-label="Flight Mode">
         <button id="btn-mode-arcade" class="pill-btn active" type="button">Arcade Run</button>
         <button id="btn-mode-free" class="pill-btn" type="button">Free Flight</button>
@@ -1056,20 +1056,20 @@ const PLANET_DEFS = Object.freeze([
 ]);
 const AERO_CONFIG = Object.freeze({
   wingArea: 1.0,
-  cd0: 1.12,
-  inducedK: 0.055,
-  stallDrag: 1.15,
-  airbrakeCd: 0.85,
-  liftSlope: 4.2,
-  postStallLift: 1.65,
+  cd0: 1.05,
+  inducedK: 0.032,
+  stallDrag: 1.05,
+  airbrakeCd: 1.05,
+  liftSlope: 6.2,
+  postStallLift: 2.05,
   stallAngleRad: (26 * Math.PI) / 180,
-  cruiseThrust: 1.38,
-  boostThrust: 1.62,
-  inertia: 0.18,
-  weathercockK: 2.45,
-  elevatorK: 0.72,
-  propwashK: 0.40,
-  angularDamp: 1.35,
+  cruiseThrust: 1.48,
+  boostThrust: 1.85,
+  inertia: 0.11,
+  weathercockK: 4.6,
+  elevatorK: 1.52,
+  propwashK: 0.72,
+  angularDamp: 0.82,
 });
 
 // ===== src/game/aero-physics.js =====
@@ -1335,13 +1335,22 @@ function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
 
   const grav = computePlaneGravity(plane.x, plane.y, planets, gravityScale);
 
-  // Pitching moments (weathercock stability + elevator control + aerodynamic pitch damping)
+  // Pitching moments:
+  //  - Weathercock tailplane stability realigns nose into relative airflow
+  //  - Elevator + propwash authority commands crisp AoA across all speeds
+  //  - Aerodynamic pitch damping acts primarily on AoA rate (omega - flightPathRate)
+  //    so steady coordinated high-G turns are never choked while stick-release settles cleanly
+  const perpAccel = liftMag + thrustMag * Math.sin(alpha);
+  const flightPathRate = airspeed > 0.25 ? perpAccel / airspeed : 0;
+  const alphaRate = plane.omega - flightPathRate;
+
   const weathercockTorque = -AERO_CONFIG.weathercockK * air.rho * airspeed * airspeed * Math.sin(alpha);
   const controlAuthority =
     AERO_CONFIG.elevatorK * air.rho * airspeed * airspeed +
-    AERO_CONFIG.propwashK * (0.35 + plane.throttle + boostActive * 0.9);
+    AERO_CONFIG.propwashK * (0.45 + plane.throttle + boostActive * 0.9);
   const elevatorTorque = controls.steer * controlAuthority;
-  const dampingTorque = -AERO_CONFIG.angularDamp * (air.rho * airspeed + 0.45) * plane.omega;
+  const dampCoeff = AERO_CONFIG.angularDamp * (air.rho * airspeed + 0.55);
+  const dampingTorque = -dampCoeff * (alphaRate + 0.16 * plane.omega);
 
   // Mild aerodynamic buffet torque noise when deeply stalled
   const buffetTorque =

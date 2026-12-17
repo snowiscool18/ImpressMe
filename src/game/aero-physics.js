@@ -262,13 +262,22 @@ export function evaluatePlaneForces(plane, planets, controls, tuning = {}) {
 
   const grav = computePlaneGravity(plane.x, plane.y, planets, gravityScale);
 
-  // Pitching moments (weathercock stability + elevator control + aerodynamic pitch damping)
+  // Pitching moments:
+  //  - Weathercock tailplane stability realigns nose into relative airflow
+  //  - Elevator + propwash authority commands crisp AoA across all speeds
+  //  - Aerodynamic pitch damping acts primarily on AoA rate (omega - flightPathRate)
+  //    so steady coordinated high-G turns are never choked while stick-release settles cleanly
+  const perpAccel = liftMag + thrustMag * Math.sin(alpha);
+  const flightPathRate = airspeed > 0.25 ? perpAccel / airspeed : 0;
+  const alphaRate = plane.omega - flightPathRate;
+
   const weathercockTorque = -AERO_CONFIG.weathercockK * air.rho * airspeed * airspeed * Math.sin(alpha);
   const controlAuthority =
     AERO_CONFIG.elevatorK * air.rho * airspeed * airspeed +
-    AERO_CONFIG.propwashK * (0.35 + plane.throttle + boostActive * 0.9);
+    AERO_CONFIG.propwashK * (0.45 + plane.throttle + boostActive * 0.9);
   const elevatorTorque = controls.steer * controlAuthority;
-  const dampingTorque = -AERO_CONFIG.angularDamp * (air.rho * airspeed + 0.45) * plane.omega;
+  const dampCoeff = AERO_CONFIG.angularDamp * (air.rho * airspeed + 0.55);
+  const dampingTorque = -dampCoeff * (alphaRate + 0.16 * plane.omega);
 
   // Mild aerodynamic buffet torque noise when deeply stalled
   const buffetTorque =

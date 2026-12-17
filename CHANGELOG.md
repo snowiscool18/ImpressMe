@@ -4,6 +4,13 @@ All notable changes to **ImpressMe / APHELION / AERO-8** are documented in this 
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [2.1.2] - 2026-12-17
+
+### Improved
+- **Crisp High-G Turning Physics**: Upgraded 2D aircraft pitching moments in `src/game/aero-physics.js` to damp angle-of-attack rate ($\dot{\alpha} = \omega - \dot{\gamma}$) relative to curved flight paths instead of choking steady turns with raw inertial damping, paired with stronger aerobatic lift slope, elevator/propwash authority, lower induced drag, and critically damped weathercock release in `src/game/constants.js`.
+  - Tightens cruise turn radius from `2.26` to `0.28` world units (`200°/s`, 90° turn in `0.69s`) and boost turn radius from `3.64` to `0.54` (`180°/s`, 90° turn in `0.53s`) while staying attached below the $26^\circ$ stall line and keeping real stall separation during slow airbrake pulls.
+- **Turn Agility Test**: Added automated turning-performance test in `tests/aero.test.mjs` (25 tests total).
+
 ## [2.1.1] - 2026-12-17
 
 ### Fixed
